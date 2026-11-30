@@ -12,6 +12,7 @@ class_name ShotgunWaterGun
 @export var normal_knockdown_range: float = 2.0
 @export var special_knockdown_min_pellets: int = 4
 @export var special_knockdown_max_range: float = 0.0
+@export var pellet_accumulation_window: float = 0.75
 @export_range(0.0, 1.0, 0.05) var min_air_outer_pellet_ratio: float = 0.65
 @export_range(0.0, 1.0, 0.05) var min_air_knockdown_range_multiplier: float = 0.75
 @export_range(1.0, 2.5, 0.05) var low_air_max_spread_multiplier: float = 1.45
@@ -115,6 +116,10 @@ func _fire_shotgun_blast(damage_mult: float = 1.0) -> void:
 			var target = _get_raycast_target(res)
 			if target:
 				pellet_counts[target] = pellet_counts.get(target, 0) + 1
+
+	for target in pellet_counts.keys():
+		if is_instance_valid(target) and target.has_method("accumulate_shotgun_pellets"):
+			pellet_counts[target] = target.accumulate_shotgun_pellets(pellet_counts[target], pellet_accumulation_window)
 
 	for entry in casts:
 		var data: Dictionary = entry["data"]

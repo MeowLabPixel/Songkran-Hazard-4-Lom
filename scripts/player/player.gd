@@ -68,6 +68,32 @@ func trigger_shoulder_recoil(kick_z: float = 0.06, kick_pitch: float = 0.08) -> 
 		if lean_modifier and lean_modifier.has_method("trigger_shoulder_recoil"):
 			lean_modifier.trigger_shoulder_recoil(kick_z, kick_pitch)
 
+var is_shotgun_reload_queued: bool = false
+
+func is_shotgun_fail_hud_fading() -> bool:
+	var hud = get_tree().get_first_node_in_group("reload_qte_hud") as ReloadQteHud if get_tree() else null
+	return hud != null and hud.visible and hud.resolved and hud.failed
+
+func try_consume_shotgun_reload_queue() -> bool:
+	if not is_shotgun_reload_queued:
+		return false
+	var gun = gun_controller.current_gun if gun_controller else null
+	var is_shotgun = gun and (gun.gun_name == "Water shotgun" or gun_controller.current_gun_index == 1)
+	if not is_shotgun or gun.is_super_active:
+		is_shotgun_reload_queued = false
+		return false
+	if is_shotgun_fail_hud_fading():
+		return false
+	if gun.air >= gun.max_air and superpump_cooldown > 0.0:
+		is_shotgun_reload_queued = false
+		return false
+	is_shotgun_reload_queued = false
+	return true
+
+@export_group("Foot IK")
+@export var enable_foot_ik: bool = true
+var _foot_ik: SimpleFootIK = null
+
 @export_group("Data setting")
 @export var MaxHP = 150
 @export var hitboxF: Area3D
@@ -443,6 +469,15 @@ func _ready() -> void:
 		var lean_modifier = preload("res://scripts/player/player_lean_modifier.gd").new()
 		lean_modifier.name = "SpineLeanModifier"
 		skeleton.add_child(lean_modifier)
+		if enable_foot_ik:
+			_foot_ik = SimpleFootIK.new()
+			_foot_ik.name = "SimpleFootIK"
+			_foot_ik.enable_pelvis_offset = true
+			_foot_ik.knee_symmetry_strength = 0.6
+			_foot_ik.knee_counter_bias = 0.06
+			_foot_ik.toe_out_deg = 8.0
+			add_child(_foot_ik)
+			_foot_ik.setup(self, skeleton)
 		
 		# Create a separate aim target for the head so it doesn't drop down during sprint/lean
 		var head_lookat = skeleton.get_node_or_null("HeadLookAt")
@@ -1299,13 +1334,21 @@ func spawn_damage_popup(text_content: String, color: Color) -> void:
 	cross_hair.add_child(label)
 		
 func set_velocity_from_motion(vel: Vector3)-> void:
-	velocity = vel
+	velocity.x = vel.x
+	velocity.z = vel.z
 
 func _physics_process(_delta: float) -> void:
 	if is_in_shop:
-		velocity = Vector3.ZERO
+		velocity.x = 0.0
+		velocity.z = 0.0
 		Motion.velocity = Vector3.ZERO
+		if not is_on_floor():
+			velocity.y += get_gravity().y * _delta
+		else:
+			velocity.y = 0.0
 		move_and_slide()
+		if _foot_ik and is_instance_valid(_foot_ik):
+			_foot_ik.set_ik_enabled(enable_foot_ik and HP > 0)
 		return
 
 	if quick_turn_cooldown > 0.0:
@@ -1335,7 +1378,21 @@ func _physics_process(_delta: float) -> void:
 					velocity.x = Motion.velocity.x
 					velocity.z = Motion.velocity.z
 		
+	var in_get_hit: bool = sm != null and sm.current_state != null and sm.current_state.name == "Get_hit"
+	if not in_get_hit:
+		if not is_on_floor():
+			velocity.y += get_gravity().y * _delta
+		else:
+			velocity.y = 0.0
+
 	move_and_slide()
+
+	if _foot_ik and is_instance_valid(_foot_ik):
+		var ik_allowed := enable_foot_ik and not is_grab and not is_knockdown and HP > 0
+		if ik_allowed and sm and sm.current_state:
+			if sm.current_state.name in ["Grab", "Takedown", "Knockdown", "Die"]:
+				ik_allowed = false
+		_foot_ik.set_ik_enabled(ik_allowed)
 	
 	# Process footstep sound logic based on animation play position and loaded markers
 	if HP > 0:
@@ -1651,6 +1708,9 @@ func can_aim() -> bool:
 		return false
 	if is_grab:
 		return false
+	var hud = get_tree().get_first_node_in_group("reload_qte_hud") as ReloadQteHud if get_tree() else null
+	if hud != null and hud.visible and hud.mode == "superpump":
+		return false
 		
 	var sm = get_node_or_null("Statemachine")
 	if sm and sm.current_state:
@@ -1798,6 +1858,9 @@ func attempt_takedown() -> bool:
 		takedown_target = best_enemy
 		if "is_targeted_for_takedown" in best_enemy:
 			best_enemy.is_targeted_for_takedown = true
+		var hud = get_tree().get_first_node_in_group("player_ui") as PlayerStatHUD if get_tree() else null
+		if hud and hud.interaction_point_hud and hud.interaction_point_hud.has_method("trigger_enemy_pop_out"):
+			hud.interaction_point_hud.trigger_enemy_pop_out(best_enemy)
 		return true
 		
 	return false
@@ -2351,6 +2414,5 @@ func sync_gun_animation_state() -> void:
 					var cur_rel = String(reload_pb.get_current_node())
 					if cur_rel == "Reload" or cur_rel == "Start":
 						var reload_state = get_node_or_null("Statemachine/Reload")
-						var is_super = reload_state and "_is_superpump_active" in reload_state and reload_state._is_superpump_active
-						var target_rel = "SuperPump_Shotgun" if is_super else "Reload_Shotgun"
-						reload_pb.start(target_rel)
+						var target_rel: String = reload_state._shotgun_anim_target if (reload_state and "_shotgun_anim_target" in reload_state) else "Reload_Shotgun"
+						reload_pb.start(target_rel, true)

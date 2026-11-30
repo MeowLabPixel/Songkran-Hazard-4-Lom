@@ -4,15 +4,21 @@ extends McpTestSuite
 func suite_name() -> String:
 	return "pcg_occluders"
 
-func test_occluder_generation() -> void:
+func _create_pcg_in_tree(editor_mode: int = 0) -> Node3D:
 	var script = ResourceLoader.load("res://scripts/pcg/building_path_pcg.gd", "", ResourceLoader.CACHE_MODE_IGNORE)
 	var pcg = script.new()
 	track(pcg)
-	
+	pcg.editor_render_mode = editor_mode
+	pcg.auto_generate_in_editor = false
 	var c = Curve3D.new()
 	c.add_point(Vector3(0, 0, 0))
 	c.add_point(Vector3(0, 0, 50))
 	pcg.curve = c
+	(Engine.get_main_loop() as SceneTree).root.add_child(pcg)
+	return pcg
+
+func test_occluder_generation() -> void:
+	var pcg = _create_pcg_in_tree(0)
 	pcg.generate_occluders = true
 	pcg.occlude_back_wall = true
 	pcg.occlude_party_walls = true
@@ -59,14 +65,7 @@ func test_occluder_generation() -> void:
 	assert_true(checked_buildings > 0, "At least one building should be verified")
 
 func test_near_occluder_deactivation() -> void:
-	var script = ResourceLoader.load("res://scripts/pcg/building_path_pcg.gd", "", ResourceLoader.CACHE_MODE_IGNORE)
-	var pcg = script.new()
-	track(pcg)
-	
-	var c = Curve3D.new()
-	c.add_point(Vector3(0, 0, 0))
-	c.add_point(Vector3(0, 0, 50))
-	pcg.curve = c
+	var pcg = _create_pcg_in_tree(0)
 	pcg.generate_occluders = true
 	pcg.disable_near_camera_occluders = true
 	pcg.near_occluder_disable_distance = 10.0
@@ -94,14 +93,7 @@ func test_near_occluder_deactivation() -> void:
 	assert_true(first_occ.visible, "Occluder must be visible after restore_all")
 
 func test_distance_dither_fade() -> void:
-	var script = ResourceLoader.load("res://scripts/pcg/building_path_pcg.gd", "", ResourceLoader.CACHE_MODE_IGNORE)
-	var pcg = script.new()
-	track(pcg)
-	
-	var c = Curve3D.new()
-	c.add_point(Vector3(0, 0, 0))
-	c.add_point(Vector3(0, 0, 50))
-	pcg.curve = c
+	var pcg = _create_pcg_in_tree(0)
 	pcg.enable_distance_fade = true
 	pcg.fade_max_distance = 110.0
 	pcg.fade_transition_margin = 20.0
@@ -148,3 +140,10 @@ func test_distance_dither_fade() -> void:
 				assert_eq(mi.visibility_range_end_margin, 15.0, "Live update must adjust visibility_range_end_margin")
 				assert_eq(mi.extra_cull_margin, 5.0, "Live update must adjust extra_cull_margin")
 
+func test_auto_generate_in_editor() -> void:
+	var pcg = _create_pcg_in_tree(3)
+	assert_false(pcg.auto_generate_in_editor, "Helper disabled it before add_child")
+	pcg.auto_generate_in_editor = true
+	pcg._auto_generate_if_needed()
+	var container = pcg.get_node_or_null("GeneratedBuildings")
+	assert_true(container != null and container.get_child_count() > 0, "Auto-generate in editor should populate GeneratedBuildings when empty")

@@ -277,6 +277,7 @@ func _setup_audio_buses() -> void:
 						dist.drive = 0.5
 						AudioServer.add_bus_effect(sub_idx, dist)
 
+const MAX_SPATIAL_POOL_SIZE: int = 24
 var _spatial_player_pool: Array[AudioStreamPlayer3D] = []
 
 func _get_or_create_spatial_player() -> AudioStreamPlayer3D:
@@ -293,43 +294,84 @@ func _get_or_create_spatial_player() -> AudioStreamPlayer3D:
 	add_child(new_p)
 	return new_p
 
+func _remove_from_active_instances(player: Node, event_name: String = "") -> void:
+	if not event_name.is_empty():
+		var list: Array = _active_instances.get(event_name, [])
+		if list.has(player):
+			list.erase(player)
+		return
+	for k in _active_instances:
+		var list: Array = _active_instances[k]
+		if list.has(player):
+			list.erase(player)
+
 func _recycle_spatial_player(p: AudioStreamPlayer3D) -> void:
 	if is_instance_valid(p):
+		var ev_name: String = str(p.get_meta("event_name")) if p.has_meta("event_name") else ""
+		_remove_from_active_instances(p, ev_name)
 		p.stream_paused = false
 		p.stop()
 		p.stream = null
 		if p.has_meta("follow_target"):
 			p.remove_meta("follow_target")
+		if p.has_meta("event_name"):
+			p.remove_meta("event_name")
 		if _all_spatial_players.has(p):
 			_all_spatial_players.erase(p)
 		for conn in p.finished.get_connections():
 			p.finished.disconnect(conn.callable)
-		_spatial_player_pool.append(p)
+		if _spatial_player_pool.size() >= MAX_SPATIAL_POOL_SIZE:
+			p.queue_free()
+		elif not _spatial_player_pool.has(p):
+			_spatial_player_pool.append(p)
+
+func prune_for_scene_change() -> void:
+	for p in _all_spatial_players:
+		if is_instance_valid(p) and p.has_meta("follow_target"):
+			p.remove_meta("follow_target")
+	for ev_name in _active_instances:
+		var list: Array = _active_instances[ev_name]
+		var alive: Array = []
+		for inst in list:
+			if is_instance_valid(inst) and inst.is_inside_tree() and inst.playing:
+				alive.append(inst)
+		_active_instances[ev_name] = alive
+	while _spatial_player_pool.size() > 8:
+		var excess = _spatial_player_pool.pop_back()
+		if is_instance_valid(excess):
+			excess.queue_free()
 
 # Helper to check polyphony (max_instances) and prune old players
 func _check_polyphony(event: SoundEvent) -> bool:
-	if event.max_instances <= 0:
-		return true
-		
 	var instances: Array = _active_instances.get(event.name, [])
 	
-	# Prune any instances that have been freed or finished
+	# Always prune any instances that have been freed or finished
 	var active = []
 	for inst in instances:
 		if is_instance_valid(inst) and inst.is_inside_tree() and inst.playing:
 			active.append(inst)
 	_active_instances[event.name] = active
+
+	if event.max_instances <= 0:
+		return true
 	
 	if active.size() >= event.max_instances:
 		# Recycle the oldest instance to make room
 		var oldest = active.pop_front()
 		if is_instance_valid(oldest):
-			_recycle_spatial_player(oldest)
+			if oldest is AudioStreamPlayer3D:
+				_recycle_spatial_player(oldest)
+			else:
+				oldest.stop()
+				oldest.queue_free()
 			
 	return true
 
 # Clean up player nodes when finished
 func _on_player_finished(player: Node, event: SoundEvent, parallel_player: Node = null) -> void:
+	var ev_name := event.name if event else ""
+	if is_instance_valid(player):
+		_remove_from_active_instances(player, ev_name)
 	if is_instance_valid(player) and player is AudioStreamPlayer3D:
 		_recycle_spatial_player(player)
 	elif is_instance_valid(player):
@@ -350,7 +392,7 @@ func stop_voicelines_for_source(source) -> void:
 				if ev_name.begins_with("vo_zombie_"):
 					_recycle_spatial_player(p)
 
-func _should_block_voiceline(event_name: String, source = null) -> bool:
+func _should_block_voiceline(event_name: String, source = null, force_voiceline: bool = false) -> bool:
 	# Only apply to zombie and Anchalee voicelines (excluding breathing sounds)
 	var is_zombie = event_name.begins_with("vo_zombie_")
 	var is_anchalee = event_name.begins_with("vo_anchalee_") and not event_name.begins_with("vo_anchalee_Exhausted") and not event_name.begins_with("vo_anchalee_Panting")
@@ -367,6 +409,14 @@ func _should_block_voiceline(event_name: String, source = null) -> bool:
 	else:
 		tracking_key = "zombie" if is_zombie else "anchalee"
 		
+	# Forced voicelines (e.g. rear threat warnings) bypass random play chance and ambient cooldown
+	if force_voiceline:
+		if is_zombie:
+			stop_voicelines_for_source(source)
+		var forced_cd = randf_range(voiceline_cooldown_min, voiceline_cooldown_max)
+		_voiceline_cooldowns[tracking_key] = time_now + forced_cd
+		return false
+
 	# Check if this is a Zombie Get-Hit voiceline
 	var is_zombie_gethit = is_zombie and "gethit" in event_name
 	if is_zombie_gethit:
@@ -498,8 +548,8 @@ func play_2d(event_name: String, start_offset: float = 0.0, duration: float = -1
 # Plays a 3D Sound Event (returns the main player node)
 # source can be a Vector3 (position) or a Node3D (attaches to it)
 # source can be a Vector3 (position) or a Node3D (attaches to it)
-func play_3d(event_name: String, source = null, start_offset: float = 0.0, duration: float = -1.0, pitch_multiplier: float = 1.0, alternative: bool = false) -> AudioStreamPlayer3D:
-	if _should_block_voiceline(event_name, source):
+func play_3d(event_name: String, source = null, start_offset: float = 0.0, duration: float = -1.0, pitch_multiplier: float = 1.0, alternative: bool = false, force_voiceline: bool = false) -> AudioStreamPlayer3D:
+	if _should_block_voiceline(event_name, source, force_voiceline):
 		return null
 		
 	var event: SoundEvent = _events.get(event_name)
@@ -930,11 +980,11 @@ func _execute_music_crossfade(event_name: String, loop_on_finish_event: String =
 	var next_player = _music_player_2 if _active_music_player == _music_player_1 else _music_player_1
 	var prev_player = _active_music_player
 	
-	# Disconnect finished signal to clear previous sequence state
-	if _music_player_1.finished.is_connected(_on_music_track_finished):
-		_music_player_1.finished.disconnect(_on_music_track_finished)
-	if _music_player_2.finished.is_connected(_on_music_track_finished):
-		_music_player_2.finished.disconnect(_on_music_track_finished)
+	# Disconnect ALL finished signals (including loop callbacks) to prevent signal closure stacking
+	for conn in _music_player_1.finished.get_connections():
+		_music_player_1.finished.disconnect(conn.callable)
+	for conn in _music_player_2.finished.get_connections():
+		_music_player_2.finished.disconnect(conn.callable)
 		
 	next_player.stream = stream_to_play
 	
@@ -954,10 +1004,7 @@ func _execute_music_crossfade(event_name: String, loop_on_finish_event: String =
 	if not loop_on_finish_event.is_empty():
 		next_player.finished.connect(_on_music_track_finished)
 	else:
-		next_player.finished.connect(func():
-			if _active_music_player == next_player:
-				next_player.play()
-		)
+		next_player.finished.connect(_on_music_loop_finished.bind(next_player))
 		if event_name == "Loop_Non-combat":
 			_current_music_state = "NonCombatLoop"
 		elif event_name == "Loop_Combat":
@@ -993,3 +1040,7 @@ func _on_music_track_finished() -> void:
 		var loop_ev = _next_loop_event
 		_next_loop_event = ""
 		_play_music_stream(loop_ev, "", true)
+
+func _on_music_loop_finished(player: AudioStreamPlayer) -> void:
+	if _active_music_player == player and is_instance_valid(player):
+		player.play()

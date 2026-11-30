@@ -139,10 +139,15 @@ func play(is_player: bool = false, is_crit: bool = false, is_weakpoint: bool = f
 	# Trigger AnimationPlayers
 	for ap in find_children("*", "AnimationPlayer", true, false):
 		if ap is AnimationPlayer:
+			var target_anim := ""
 			if ap.has_animation("Muzzle"):
-				ap.play("Muzzle")
+				target_anim = "Muzzle"
 			elif ap.get_animation_list().size() > 0:
-				ap.play(ap.get_animation_list()[0])
+				target_anim = ap.get_animation_list()[0]
+			if target_anim != "":
+				ap.stop()
+				ap.play(target_anim)
+				ap.seek(0.0, true)
 
 	if auto_free_on_play:
 		var tree = get_tree()

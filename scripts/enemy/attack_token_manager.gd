@@ -121,13 +121,20 @@ func _update_token_assignments() -> void:
 			if not hunt:
 				continue
 				
-			# Candidates must be within Attack Prep Range (default 3m)
+			# Candidates must be within Attack Prep Range (scaled down when behind player view)
+			var front_arc: float = hunt.behind_player_front_arc if "behind_player_front_arc" in hunt else 140.0
+			var is_behind: bool = enemy.is_behind_player_view(front_arc) if enemy.has_method("is_behind_player_view") else false
 			var prep_range = hunt.attack_prep_range if "attack_prep_range" in hunt else 3.0
+			if is_behind:
+				var prep_mult: float = hunt.behind_player_prep_range_multiplier if "behind_player_prep_range_multiplier" in hunt else 0.5
+				prep_range *= prep_mult
 			if dist > prep_range:
 				continue
 				
-			# Sticky distance advantage: subtract 0.3m if they already hold a token
+			# Sticky distance advantage: subtract 0.3m if they already hold a token; deprioritize unseen rear threats
 			var sort_dist = dist
+			if is_behind:
+				sort_dist += 1.5
 			if _assigned_tokens.has(enemy):
 				sort_dist -= 0.3
 				

@@ -55,6 +55,7 @@ var _slid_flipflop: String = "" # "", "left", "right"
 var _flipflop_offset: float = 0.0
 var _flipflop_target_offset: float = 0.0
 var _return_time_elapsed: float = 0.0
+var _flipflop_duration_mult: float = 1.0
 
 var _left_mesh: MeshInstance3D = null
 var _right_mesh: MeshInstance3D = null
@@ -141,6 +142,7 @@ func reset_flipflop() -> void:
 	_flipflop_offset = 0.0
 	_flipflop_target_offset = 0.0
 	_return_time_elapsed = 0.0
+	_flipflop_duration_mult = 1.0
 
 func _on_enemy_hit(hit_data: Dictionary) -> void:
 	active = true
@@ -443,6 +445,7 @@ func _process_modification() -> void:
 			_slid_flipflop = ""
 			_flipflop_target_offset = 0.0
 			_return_time_elapsed = 0.0
+			_flipflop_duration_mult = 1.0
 	else:
 		# We are in a stun/knockdown sequence!
 		# 1. Determine which foot was shot (first trigger)
@@ -472,9 +475,17 @@ func _process_modification() -> void:
 			if current_state_name == "StateTakedownable" and not current_state._in_act1:
 				in_return_phase = true
 				return_duration = current_state.get_stun_duration() if current_state.has_method("get_stun_duration") else current_state.takedown_window
+				if _return_time_elapsed == 0.0:
+					var remaining_act2: float = maxf(return_duration - (current_state.get_elapsed_time() if current_state.has_method("get_elapsed_time") else 0.0), 0.05)
+					var total_default: float = flipflop_slide_duration + flipflop_blend_duration
+					if total_default > 0.0 and remaining_act2 * 0.85 < total_default:
+						_flipflop_duration_mult = (remaining_act2 * 0.85) / total_default
+					else:
+						_flipflop_duration_mult = 1.0
 			elif current_state_name == "StateKnockdown" and current_state._phase >= 2: # ACT 4 & ACT 5
 				in_return_phase = true
 				return_duration = current_state.knockdown_duration
+				_flipflop_duration_mult = 1.0
 
 	# Calculate animation offsets and blend weights
 	var rot_progress = 1.0
@@ -482,9 +493,11 @@ func _process_modification() -> void:
 	
 	if _slid_flipflop != "":
 		var current_depth = flipflop_slide_depth
+		var eff_slide_duration = flipflop_slide_duration * _flipflop_duration_mult
+		var eff_blend_duration = flipflop_blend_duration * _flipflop_duration_mult
 		
 		if current_state_name == "StateDefeated":
-			if _return_time_elapsed >= (flipflop_slide_duration + flipflop_blend_duration):
+			if _return_time_elapsed >= (eff_slide_duration + eff_blend_duration):
 				_flipflop_offset = flipflop_blend_min_height
 				current_depth = flipflop_blend_min_depth
 				rot_progress = 0.0
@@ -497,18 +510,18 @@ func _process_modification() -> void:
 		elif in_return_phase:
 			_return_time_elapsed += delta
 			
-			if _return_time_elapsed <= flipflop_slide_duration:
+			if _return_time_elapsed <= eff_slide_duration:
 				# 1. Shin Slide (Act 1): slide height from flipflop_slide_height to flipflop_min_height
-				var slide_progress = _return_time_elapsed / flipflop_slide_duration if flipflop_slide_duration > 0.0 else 1.0
+				var slide_progress = _return_time_elapsed / eff_slide_duration if eff_slide_duration > 0.0 else 1.0
 				_flipflop_offset = flipflop_min_height + (1.0 - slide_progress) * (flipflop_slide_height - flipflop_min_height)
 				current_depth = flipflop_slide_depth
 				rot_progress = 1.0
 				blend_weight = 0.0
-			elif _return_time_elapsed <= flipflop_slide_duration + flipflop_blend_duration:
+			elif _return_time_elapsed <= eff_slide_duration + eff_blend_duration:
 				# 2. Final Shin Blend (Act 2): slide down, return depth, straighten rotation, and blend to foot bone
-				var blend_elapsed = _return_time_elapsed - flipflop_slide_duration
-				if flipflop_blend_duration > 0.0:
-					blend_weight = clamp(blend_elapsed / flipflop_blend_duration, 0.0, 1.0)
+				var blend_elapsed = _return_time_elapsed - eff_slide_duration
+				if eff_blend_duration > 0.0:
+					blend_weight = clamp(blend_elapsed / eff_blend_duration, 0.0, 1.0)
 				else:
 					blend_weight = 1.0
 				

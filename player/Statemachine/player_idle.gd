@@ -35,6 +35,10 @@ func _update(_delta:float) -> void:
 	if not Input.is_action_pressed("aim"):
 		owner.aim_blocked_until_release = false
 		
+	if owner.try_consume_shotgun_reload_queue():
+		finished.emit("Reload")
+		return
+
 	# Allow continuous R hold into SuperPump
 	if Input.is_action_pressed("Reload"):
 		var gun = owner.gun_controller.current_gun if owner.gun_controller else null
@@ -64,8 +68,13 @@ func _state_input(_event: InputEvent) -> void:
 		var is_superpump_attempt = (is_pistol or is_shotgun) and gun.air >= gun.max_air
 		if Input.is_action_just_pressed("Reload") or (is_pistol and is_superpump_attempt and not gun.is_super_active):
 			if not (is_superpump_attempt and owner.superpump_cooldown > 0.0):
-				get_viewport().set_input_as_handled()
-				finished.emit("Reload")
+				if is_shotgun and owner.is_shotgun_fail_hud_fading():
+					if Input.is_action_just_pressed("Reload"):
+						owner.is_shotgun_reload_queued = true
+						get_viewport().set_input_as_handled()
+				else:
+					get_viewport().set_input_as_handled()
+					finished.emit("Reload")
 	if Input.is_action_pressed("Gun1"):
 		switch_gun(0)
 	if Input.is_action_pressed("Gun2"):

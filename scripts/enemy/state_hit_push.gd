@@ -20,8 +20,7 @@ func enter() -> void:
 		push_direction = push_direction.normalized()
 		# Temporarily disable physical collision with other enemies (layer 3) so crowded capsules don't block push movement
 		enemy.set_collision_mask_value(3, false)
-		enemy.velocity = push_direction * _current_push_speed
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(push_direction * _current_push_speed)
 	
 	# Randomly choose Push_L or Push_R
 	var push_anims = ["Push_L", "Push_R"]
@@ -35,6 +34,7 @@ func exit() -> void:
 	if enemy:
 		# Re-enable physical collision with other enemies (layer 3)
 		enemy.set_collision_mask_value(3, true)
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		enemy.reset_getup_conditions()
 
 func physics_update(delta: float) -> void:
@@ -43,8 +43,9 @@ func physics_update(delta: float) -> void:
 	if enemy:
 		if _current_push_speed > 0.0:
 			_current_push_speed = move_toward(_current_push_speed, 0.0, push_decay * delta)
-			enemy.velocity = push_direction * _current_push_speed
-			enemy.move_and_slide()
+			enemy.set_horizontal_velocity(push_direction * _current_push_speed)
+		else:
+			enemy.set_horizontal_velocity(Vector3.ZERO)
 			
 		# Smoothly lerp Y-rotation to face the hit source / player
 		if push_direction.length() > 0.01:
@@ -82,7 +83,7 @@ func handle_hit(hit_data: Dictionary) -> String:
 	var zone: String = hit_data.get("hit_zone", "body")
 	_current_push_speed = 0.0
 	if enemy:
-		enemy.velocity = Vector3.ZERO
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	match zone:
 		"head", "foot", "left_foot", "right_foot":
 			return "StateTakedownable"

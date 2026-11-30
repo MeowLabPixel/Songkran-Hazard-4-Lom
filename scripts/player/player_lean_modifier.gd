@@ -93,6 +93,36 @@ var shoulder_recoil_pos: Vector3 = Vector3.ZERO
 var shoulder_recoil_rot: Vector3 = Vector3.ZERO
 var body_recoil_rot: float = 0.0
 
+@export_group("SuperPump Arm Shake")
+@export var superpump_shake_pos_amplitude: float = 0.0045
+@export var superpump_shake_rot_amplitude: float = 0.018
+@export var superpump_shake_frequency: float = 52.0
+
+var superpump_shake_intensity: float = 0.0
+var _superpump_shake_time: float = 0.0
+var _superpump_release_pop: float = 0.0
+
+@export_group("Reload Fail Arm Shake")
+@export var reload_fail_shake_intensity: float = 0.9
+@export var reload_fail_shake_pos_amplitude: float = 0.042
+@export var reload_fail_shake_rot_amplitude: float = 0.14
+@export var reload_fail_shake_duration: float = 0.15
+
+var _reload_fail_shake_timer: float = 0.0
+var _reload_fail_shake_duration: float = 0.15
+var _reload_fail_shake_peak: float = 0.0
+
+func trigger_reload_fail_shake(intensity: float = -1.0, duration: float = -1.0) -> void:
+	_reload_fail_shake_peak = reload_fail_shake_intensity if intensity < 0.0 else clampf(intensity, 0.0, 1.0)
+	_reload_fail_shake_duration = maxf(reload_fail_shake_duration if duration < 0.0 else duration, 0.01)
+	_reload_fail_shake_timer = _reload_fail_shake_duration
+	trigger_shoulder_recoil(0.06, 0.09)
+
+func trigger_superpump_release_pop(kick: float = 0.045) -> void:
+	_superpump_release_pop = kick
+	if enable_body_recoil:
+		body_recoil_rot += body_kick_pitch * 0.85
+
 func trigger_shoulder_recoil(kick_z: float = 0.08, kick_pitch: float = 0.12) -> void:
 	if not enable_shoulder_recoil:
 		return
@@ -413,6 +443,31 @@ func _process_modification() -> void:
 		_apply_tilt_to_group(skeleton, head_bones, current_tilt_x * head_tilt_multiplier, current_tilt_z * head_tilt_multiplier)
 
 	# 4. Apply exaggerated tilt and translation shift to the arm/hand IK parent bones
+	var fail_shake_intensity := 0.0
+	if _reload_fail_shake_timer > 0.0:
+		_reload_fail_shake_timer = maxf(_reload_fail_shake_timer - delta, 0.0)
+		fail_shake_intensity = _reload_fail_shake_peak * (_reload_fail_shake_timer / _reload_fail_shake_duration)
+
+	var sp_pos_l := Vector3.ZERO
+	var sp_pos_r := Vector3.ZERO
+	var sp_rot_l := Vector3.ZERO
+	var sp_rot_r := Vector3.ZERO
+	var sp_brace := Vector3.ZERO
+	if superpump_shake_intensity > 0.001 or fail_shake_intensity > 0.001:
+		_superpump_shake_time += delta * superpump_shake_frequency
+		var pulse := 0.85 + 0.15 * sin(_superpump_shake_time * 0.28)
+		var amp_pos := (superpump_shake_pos_amplitude * superpump_shake_intensity + reload_fail_shake_pos_amplitude * fail_shake_intensity) * pulse
+		var amp_rot := (superpump_shake_rot_amplitude * superpump_shake_intensity + reload_fail_shake_rot_amplitude * fail_shake_intensity) * pulse
+		sp_pos_l = _sample_arm_shake(_superpump_shake_time, 0.0) * amp_pos
+		sp_pos_r = _sample_arm_shake(_superpump_shake_time, 1.9) * amp_pos
+		sp_rot_l = _sample_arm_shake(_superpump_shake_time * 1.07, 0.7) * amp_rot
+		sp_rot_r = _sample_arm_shake(_superpump_shake_time * 1.07, 2.6) * amp_rot
+		sp_brace = Vector3(0.0, -0.004, -0.006) * superpump_shake_intensity
+
+	var sp_pop_rot := _superpump_release_pop
+	var sp_pop_offset := Vector3(0.0, sp_pop_rot * 0.12, -sp_pop_rot * 0.35)
+	_superpump_release_pop = lerpf(_superpump_release_pop, 0.0, _decay_factor(16.0, delta))
+
 	var arm_tilt_x = current_tilt_x * arm_tilt_multiplier
 	var arm_tilt_z = current_tilt_z * arm_tilt_multiplier
 	var arm_tilt_basis = Basis.from_euler(Vector3(arm_tilt_x, 0.0, arm_tilt_z))
@@ -424,21 +479,24 @@ func _process_modification() -> void:
 
 		var shift_x = 0.0
 		var shift_z = 0.0
+		var shake_pos = sp_brace + sp_pop_offset
 		if bone_name.ends_with(".L"):
 			if current_tilt_z < 0.0:
 				shift_x = -current_tilt_z * left_arm_inward_x_offset
 			else:
 				shift_x = current_tilt_z * left_arm_outward_x_offset
 			shift_z = -current_tilt_x * left_arm_extra_z_offset
+			shake_pos += sp_pos_l
 		elif bone_name.ends_with(".R"):
 			if current_tilt_z > 0.0:
 				shift_x = -current_tilt_z * right_arm_inward_x_offset
 			else:
 				shift_x = current_tilt_z * right_arm_outward_x_offset
 			shift_z = -current_tilt_x * right_arm_extra_z_offset
+			shake_pos += sp_pos_r
 
 		# Add the global bobbing offset so the IK hands bounce with the body
-		var extra_shift = Vector3(shift_x, 0.0, shift_z) + current_global_bob_offset
+		var extra_shift = Vector3(shift_x, 0.0, shift_z) + current_global_bob_offset + shake_pos
 
 		var pose = skeleton.get_bone_pose(bone_idx)
 		var offset = pose.origin - pivot_pos
@@ -494,18 +552,24 @@ func _process_modification() -> void:
 		
 		var shift_x = 0.0
 		var shift_z = 0.0
+		var shake_pos = Vector3.ZERO
+		var shake_rot = Vector3.ZERO
 		if bone_name.ends_with(".L"):
 			if current_tilt_z < 0.0:
 				shift_x = -current_tilt_z * left_arm_inward_x_offset
 			else:
 				shift_x = current_tilt_z * left_arm_outward_x_offset
 			shift_z = -current_tilt_x * left_arm_extra_z_offset
+			shake_pos = sp_pos_l
+			shake_rot = sp_rot_l
 		elif bone_name.ends_with(".R"):
 			if current_tilt_z > 0.0:
 				shift_x = -current_tilt_z * right_arm_inward_x_offset
 			else:
 				shift_x = current_tilt_z * right_arm_outward_x_offset
 			shift_z = -current_tilt_x * right_arm_extra_z_offset
+			shake_pos = sp_pos_r
+			shake_rot = sp_rot_r
 			
 			# Add procedural shoulder recoil (-Z backward knockback & pitch rotation)
 			shift_z -= shoulder_recoil_pos.z
@@ -518,9 +582,20 @@ func _process_modification() -> void:
 			var arm_sway_basis = Basis.from_euler(Vector3(sway_pitch_offset, sway_yaw_offset, 0.0))
 			pose.basis = (arm_sway_basis * pose.basis).orthonormalized()
 
-		pose.origin.x += shift_x
-		pose.origin.z += shift_z
+		if shake_rot.length_squared() > 0.000001 or sp_pop_rot > 0.0005:
+			var shake_basis = Basis.from_euler(shake_rot + Vector3(sp_pop_rot, 0.0, 0.0))
+			pose.basis = (shake_basis * pose.basis).orthonormalized()
+
+		pose.origin += Vector3(shift_x, 0.0, shift_z) + shake_pos + sp_brace + sp_pop_offset
 		skeleton.set_bone_pose(bone_idx, pose)
+
+
+func _sample_arm_shake(t: float, phase: float) -> Vector3:
+	return Vector3(
+		sin(t * 1.13 + phase) * 0.65 + sin(t * 2.41 + phase * 1.7) * 0.35,
+		sin(t * 1.47 + phase + 1.1) * 0.65 + sin(t * 2.83 + phase * 0.6) * 0.35,
+		sin(t * 0.91 + phase + 2.3) * 0.65 + sin(t * 2.17 + phase * 1.3) * 0.35
+	)
 
 
 func _apply_tilt_to_group(skeleton: Skeleton3D, bone_names: Array[String], tilt_x: float, tilt_z: float, tilt_y: float = 0.0) -> void:

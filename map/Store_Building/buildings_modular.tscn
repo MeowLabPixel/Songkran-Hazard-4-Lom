@@ -34,6 +34,9 @@
 [ext_resource type="Texture2D" uid="uid://bj52ws5fc4bl0" path="res://map/GroundTexture/Concrete/Concrete_04/Concrete_04_ambientocclusion.png" id="32_qkoys"]
 [ext_resource type="Texture2D" uid="uid://dkybp5773a82t" path="res://map/GroundTexture/Concrete/Concrete_04/Concrete_04_normal.png" id="33_ikgjp"]
 [ext_resource type="Texture2D" uid="uid://p72yfxbctjp8" path="res://map/GroundTexture/Concrete/Concrete_04/Concrete_04_roughness.png" id="34_cnotd"]
+[ext_resource type="Script" uid="uid://csb5rjr8osoa3" path="res://scripts/enemy/enemy_spawner.gd" id="35_cnotd"]
+[ext_resource type="PackedScene" uid="uid://c2ngdti12b078" path="res://scenes/enemy/MMeleeZom.tscn" id="35_qkoys"]
+[ext_resource type="PackedScene" uid="uid://dwsg88o0s1s4i" path="res://scenes/enemy/FMeleeZom.tscn" id="37_wsg6d"]
 
 [sub_resource type="Gradient" id="Gradient_qkoys"]
 offsets = PackedFloat32Array(0.48, 0.6)
@@ -479,6 +482,11 @@ size = Vector2(1000, 1000)
 [sub_resource type="ConcavePolygonShape3D" id="ConcavePolygonShape3D_n7bc7"]
 data = PackedVector3Array(500, 0, 500, -500, 0, 500, 500, 0, -500, -500, 0, 500, -500, 0, -500, 500, 0, -500)
 
+[sub_resource type="BoxMesh" id="BoxMesh_ntd1s"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_dhyrc"]
+size = Vector3(15, 5, 19)
+
 [node name="Buildings_Modular" type="Node3D" unique_id=1481632626]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1741701592]
@@ -608,9 +616,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -66.92926, 0, -0.0007203594)
 [node name="3-Storey v4" parent="PCG" unique_id=37731931 instance=ExtResource("26_x4ux7")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -71.729, 0, -0.001)
 
-[node name="player" parent="." unique_id=324464419 instance=ExtResource("4_wties")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, 5.0744867)
-
 [node name="IronGate v2" parent="." unique_id=1659982312 instance=ExtResource("6_f513t")]
 transform = Transform3D(-4.371139e-08, 0, -1.05, 0, 1, 0, 1, 0, -4.5896957e-08, 14.4924755, 1.3413699, 1.7641503)
 
@@ -699,3 +704,50 @@ mesh = SubResource("PlaneMesh_ntd1s")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="ground/StaticBody3D" unique_id=487867237]
 shape = SubResource("ConcavePolygonShape3D_n7bc7")
+
+[node name="CSGMesh3D" type="CSGMesh3D" parent="." unique_id=865879378]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, -0.4, 16)
+use_collision = true
+mesh = SubResource("BoxMesh_ntd1s")
+
+[node name="CSGMesh3D2" type="CSGMesh3D" parent="." unique_id=1990601538]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -21, -0.2, 16)
+use_collision = true
+mesh = SubResource("BoxMesh_ntd1s")
+
+[node name="player" parent="." unique_id=324464419 instance=ExtResource("4_wties")]
+transform = Transform3D(-0.9659258, 0, 0.25881907, 0, 1, 0, -0.25881907, 0, -0.9659258, -16, 0, 5.0744867)
+
+[node name="EnemySpawner2" type="Node3D" parent="." unique_id=1216523822]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -27.409, 0.05, 25.659)
+script = ExtResource("35_cnotd")
+enemy_scenes = Array[PackedScene]([ExtResource("35_qkoys"), ExtResource("37_wsg6d")])
+total_enemies_to_spawn = 30
+max_concurrent_enemies = 3
+spawn_order = 1
+spawn_point_selection = 1
+
+[node name="SpawnPoints" type="Node3D" parent="EnemySpawner2" unique_id=148501078]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.018959, 0, -5.9162197)
+
+[node name="Marker3D" type="Marker3D" parent="EnemySpawner2/SpawnPoints" unique_id=1743456886]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.019253, 0, 11.869677)
+
+[node name="Marker3D2" type="Marker3D" parent="EnemySpawner2/SpawnPoints" unique_id=1629774688]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.819254, 0, 11.869677)
+
+[node name="TriggerArea" type="Area3D" parent="EnemySpawner2" unique_id=1627496122]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.0189586, 0.46217465, -3.8992772)
+collision_layer = 0
+collision_mask = 15
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="EnemySpawner2/TriggerArea" unique_id=1493903790]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 4.635063)
+shape = SubResource("BoxShape3D_dhyrc")
+debug_color = Color(18.892002, 8.803333, 0, 0.957)
+
+[node name="FMeleeZom6" parent="." unique_id=1434836882 instance=ExtResource("37_wsg6d")]
+transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -19.469023, -0.017347932, 18.032074)
+
+[node name="MMeleeZom7" parent="." unique_id=1136725548 instance=ExtResource("35_qkoys")]
+transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -21.126001, -0.0035179257, 18.311996)

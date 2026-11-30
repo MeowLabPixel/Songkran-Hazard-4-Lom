@@ -12,6 +12,7 @@ class_name ReloadQteHud
 extends Control
 
 signal qte_hit() # Emitted when a QTE prompt is successfully hit
+signal shotgun_full_reload_completed() # Emitted when shotgun hold reaches 100% without QTE release
 signal superpump_started() # Emitted when dynamically transitioning to SuperPump
 signal superpump_completed() # Emitted as soon as superpump gauge reaches full
 signal finished(final_air: float, super_activated: bool) # Emitted when reload finishes
@@ -56,10 +57,22 @@ var shotgun_hold_time: float = 0.0
 var _shotgun_qte_hit: bool = false
 var _is_shotgun_superpump: bool = false
 var resolved_air: float = 0.0
+var _shotgun_qte_start_ratio: float = 0.8
+var _shotgun_qte_end_ratio: float = 0.9
+var _last_shotgun_qte_start_ratio: float = -1.0
 @export var shotgun_hold_duration: float = 0.7
-@export var shotgun_qte_window: float = 0.2
+@export var shotgun_qte_window: float = 0.12
+@export_range(0.1, 1.0, 0.05) var shotgun_qte_min_air_window_scale: float = 0.55
+@export_range(0.0, 1.0, 0.01) var shotgun_qte_zone_min_pos: float = 0.7
+@export_range(0.0, 1.0, 0.01) var shotgun_qte_zone_max_pos: float = 0.94
 @export var shotgun_normal_air_gain: float = 30.0
 @export var shotgun_qte_air_gain: float = 40.0
+
+func _get_effective_shotgun_qte_window() -> float:
+	var total_dur: float = maxf(0.01, shotgun_hold_duration)
+	var air_pct: float = clampf(start_air / max_air, 0.0, 1.0) if max_air > 0.0 else 0.0
+	var scale_factor: float = lerpf(shotgun_qte_min_air_window_scale, 1.0, air_pct)
+	return clampf(shotgun_qte_window * scale_factor, 0.01, total_dur)
 
 func get_superpump_progress() -> float:
 	if mode == "superpump" and superpump_required_hold > 0.0:
@@ -460,6 +473,26 @@ func start_shotgun(p_current_air: float = 0.0, p_max_air: float = 100.0) -> void
 	else:
 		mode = "shotgun_qte"
 		_is_shotgun_superpump = false
+		var total_dur: float = maxf(0.01, shotgun_hold_duration)
+		var window_ratio: float = clampf(_get_effective_shotgun_qte_window() / total_dur, 0.01, 1.0)
+		var min_pos: float = clampf(shotgun_qte_zone_min_pos, 0.0, 1.0 - window_ratio)
+		var max_pos: float = clampf(shotgun_qte_zone_max_pos, min_pos + window_ratio, 1.0)
+		var max_start: float = maxf(min_pos, max_pos - window_ratio)
+		var air_pct: float = clampf(start_air / max_air, 0.0, 1.0) if max_air > 0.0 else 0.0
+		if air_pct < 0.5:
+			var near_min: float = maxf(min_pos, max_start - 0.025)
+			_shotgun_qte_start_ratio = randf_range(near_min, max_start)
+		else:
+			_shotgun_qte_start_ratio = randf_range(min_pos, max_start)
+			var span: float = max_start - min_pos
+			if _last_shotgun_qte_start_ratio >= 0.0 and span > 0.04:
+				var min_sep: float = minf(0.06, span * 0.45)
+				for _i in range(6):
+					if absf(_shotgun_qte_start_ratio - _last_shotgun_qte_start_ratio) >= min_sep:
+						break
+					_shotgun_qte_start_ratio = randf_range(min_pos, max_start)
+		_last_shotgun_qte_start_ratio = _shotgun_qte_start_ratio
+		_shotgun_qte_end_ratio = minf(_shotgun_qte_start_ratio + window_ratio, 1.0)
 
 	# Reset visual elements
 	if container:
@@ -636,15 +669,15 @@ func _process(delta: float) -> void:
 
 func _process_shotgun_qte(delta: float) -> void:
 	var total_dur: float = maxf(0.01, shotgun_hold_duration)
-	var window_dur: float = clampf(shotgun_qte_window, 0.01, total_dur)
-	var qte_start_time: float = total_dur - window_dur
+	var qte_start_time: float = _shotgun_qte_start_ratio * total_dur
+	var qte_end_time: float = _shotgun_qte_end_ratio * total_dur
 	
 	if _is_reload_pressed():
 		shotgun_hold_time += delta
 		current_progress = clampf(shotgun_hold_time / total_dur, 0.0, 1.0)
 		reload_progress = current_progress
 		
-		if shotgun_hold_time >= qte_start_time and shotgun_hold_time < total_dur:
+		if shotgun_hold_time >= qte_start_time and shotgun_hold_time <= qte_end_time:
 			if center_circle:
 				center_circle.position = Vector2(101, 101) + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
 			if prompt_label:
@@ -653,16 +686,22 @@ func _process_shotgun_qte(delta: float) -> void:
 					lang = GameManager.selected_language
 				prompt_label.text = "ปล่อย [R]!" if lang == "th" else "RELEASE [R]!"
 				prompt_label.add_theme_color_override("font_color", Color(0.3, 1.0, 0.5))
+		elif shotgun_hold_time > qte_end_time:
+			if center_circle:
+				center_circle.position = Vector2(101, 101)
+			if prompt_label and prompt_label.text != "":
+				prompt_label.text = ""
 		
 		if shotgun_hold_time >= total_dur:
 			current_progress = 1.0
 			reload_progress = 1.0
 			_shotgun_qte_hit = false
 			failed = false
+			shotgun_full_reload_completed.emit()
 			_resolve(true)
 	else:
 		# Player released R
-		if shotgun_hold_time >= qte_start_time and shotgun_hold_time <= total_dur:
+		if shotgun_hold_time >= qte_start_time and shotgun_hold_time <= qte_end_time:
 			_shotgun_qte_hit = true
 			failed = false
 			qte_hit.emit()
@@ -932,9 +971,6 @@ func _draw_gauge() -> void:
 				gauge.draw_circle(Vector2(fill_x, line_y), 4.5, needle_color)
 
 	elif mode == "shotgun_qte":
-		var total_dur: float = maxf(0.01, shotgun_hold_duration)
-		var window_dur: float = clampf(shotgun_qte_window, 0.01, total_dur)
-		var qte_start_ratio: float = clampf((total_dur - window_dur) / total_dur, 0.0, 1.0)
 		var hold_ratio: float = clampf(current_progress, 0.0, 1.0)
 
 		# Draw held progress arc on outer ring
@@ -947,17 +983,19 @@ func _draw_gauge() -> void:
 					fill_arc_color = prompt_hit_color if prompt_hit_color != null else Color(0.2, 0.9, 0.4, 0.9)
 			gauge.draw_arc(center, radius, -PI/2, -PI/2 + hold_ratio * 2*PI, 48, fill_arc_color, thickness, true)
 
-		# Draw the 0.2s QTE release target zone at the end of the 0.7s hold
-		var zone_start_ang = -PI/2 + qte_start_ratio * 2*PI
-		var zone_end_ang = -PI/2 + 2*PI
+		# Draw the small randomly-placed QTE release target zone near the end of the ring
+		var zone_start_ang = -PI/2 + _shotgun_qte_start_ratio * 2*PI
+		var zone_end_ang = -PI/2 + _shotgun_qte_end_ratio * 2*PI
 		var zone_color = prompt_active_color if prompt_active_color != null else Color(0.2, 0.7, 0.9, 0.85)
 		if resolved:
 			if _shotgun_qte_hit:
 				zone_color = prompt_hit_color if prompt_hit_color != null else Color(0.2, 0.9, 0.4, 0.95)
 			elif failed:
 				zone_color = prompt_miss_color if prompt_miss_color != null else Color(0.8, 0.2, 0.2, 0.55)
-		elif hold_ratio >= qte_start_ratio:
+		elif hold_ratio >= _shotgun_qte_start_ratio and hold_ratio <= _shotgun_qte_end_ratio:
 			zone_color = Color(0.25, 1.0, 0.55, 0.95)
+		elif hold_ratio > _shotgun_qte_end_ratio:
+			zone_color = prompt_miss_color if prompt_miss_color != null else Color(0.8, 0.2, 0.2, 0.45)
 		gauge.draw_arc(center, radius, zone_start_ang, zone_end_ang, 24, zone_color, thickness + 2.0, true)
 
 		# Draw needle
@@ -1162,6 +1200,9 @@ func _resolve(success: bool) -> void:
 					
 		get_tree().call_group("player_ui", "on_qte_reload_ended", _shotgun_qte_hit, final_air)
 		
+		if failed:
+			finished.emit(final_air, false)
+
 		if prompt_label and not failed:
 			prompt_label.scale = Vector2.ZERO
 			create_tween().tween_property(prompt_label, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK)
@@ -1180,7 +1221,8 @@ func _resolve(success: bool) -> void:
 				return
 				
 		visible = false
-		finished.emit(final_air, false)
+		if not failed:
+			finished.emit(final_air, false)
 
 	elif mode == "superpump":
 		set_process(false)

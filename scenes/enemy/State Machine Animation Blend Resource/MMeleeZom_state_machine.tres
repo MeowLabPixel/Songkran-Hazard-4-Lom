@@ -195,7 +195,7 @@ input_4/break_loop_at_end = false
 input_4/reset = true
 
 [sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_r2dw4"]
-graph_offset = Vector2(-420.9249, 127.03013)
+graph_offset = Vector2(-546.4021, -60.355988)
 nodes/output/position = Vector2(688, 160)
 nodes/TimeScale/node = SubResource("AnimationNodeTimeScale_j1hbu")
 nodes/TimeScale/position = Vector2(-160, 20)
@@ -204,7 +204,7 @@ nodes/Animation/position = Vector2(-600, 20)
 nodes/Transition/node = SubResource("AnimationNodeTransition_rir43")
 nodes/Transition/position = Vector2(100, 60)
 "nodes/Animation 2/node" = SubResource("AnimationNodeAnimation_ufupo")
-"nodes/Animation 2/position" = Vector2(-620, 200)
+"nodes/Animation 2/position" = Vector2(-620, 220)
 "nodes/Animation 3/node" = SubResource("AnimationNodeAnimation_nr1lu")
 "nodes/Animation 3/position" = Vector2(-720, 420)
 "nodes/Animation 4/node" = SubResource("AnimationNodeAnimation_lqb6l")

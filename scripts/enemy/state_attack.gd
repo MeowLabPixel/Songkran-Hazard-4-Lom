@@ -67,11 +67,20 @@ func enter() -> void:
 	_qte_hud           = null
 	_swing_phase       = SwingPhase.WINDUP
 	
-	# Determine if greeting plays on Attack Token receipt
+	# Determine if greeting plays on Attack Token receipt (guaranteed when coming from behind)
 	_greeting_played = false
 	if enemy:
 		var time_now = Time.get_ticks_msec() / 1000.0
-		if time_now - last_greeting_time >= GREETING_COOLDOWN:
+		var hunt_state = state_machine._states.get("StateHunt") if state_machine else null
+		var front_arc: float = hunt_state.behind_player_front_arc if (hunt_state and "behind_player_front_arc" in hunt_state) else 140.0
+		var rear_warn_cd: float = hunt_state.rear_audio_warning_cooldown if (hunt_state and "rear_audio_warning_cooldown" in hunt_state) else 2.5
+		var is_behind_player: bool = enemy.is_behind_player_view(front_arc) if enemy.has_method("is_behind_player_view") else false
+
+		if is_behind_player and enemy.has_method("trigger_rear_audio_warning"):
+			_greeting_played = true
+			if enemy.trigger_rear_audio_warning(rear_warn_cd):
+				last_greeting_time = time_now
+		elif time_now - last_greeting_time >= GREETING_COOLDOWN:
 			if randf() < 0.5:
 				_greeting_played = true
 				last_greeting_time = time_now
@@ -284,6 +293,8 @@ func _tick_grab_reach() -> void:
 
 func _start_grab_hold() -> void:
 	_phase = Phase.GRAB_HOLDING
+	if enemy:
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	_force_anim(enemy.anim_set.grab_hold, "attack/grab")
 	
 	# Play zombie grab success sound
@@ -445,6 +456,8 @@ func _on_qte_caught() -> void:
 	if player:
 		_deal_damage(player, grab_damage, "grab")
 	_phase = Phase.GRAB_RESOLVING
+	if enemy:
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	
 	if enemy.anim_tree:
 		enemy.anim_tree.set("parameters/attack/grab/conditions/Success", true)
@@ -495,6 +508,8 @@ func _finish() -> void:
 		
 	_phase = Phase.DONE
 	_swing_phase = SwingPhase.RECOVERY
+	if enemy:
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	
 	_set_active_hitboxes(false)
 	_dismiss_qte()
@@ -559,9 +574,7 @@ func _apply_movement_and_rotation() -> void:
 					
 			target_vel = -enemy.global_transform.basis.z * cur_min_speed
 			
-	target_vel.y = 0.0
-	enemy.velocity = target_vel
-	enemy.move_and_slide()
+	enemy.set_horizontal_velocity(target_vel)
 
 func _cache_hand_hitboxes() -> void:
 	for skel_base in ["ZombieModel/rig_001/Skeleton3D", "ZombieModel/rig/Skeleton3D", "ZombieModel/rig_002/Skeleton3D", "ZombieModel/rig/GeneralSkeleton", "ZombieModel/rig_002/GeneralSkeleton"]:

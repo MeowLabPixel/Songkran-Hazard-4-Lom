@@ -6,4 +6,6 @@
 
 - **CRITICAL - Implementation Planning**: For every prompt or task requested by the user, you **MUST** create a detailed implementation plan first and obtain the user's explicit confirmation/approval **BEFORE** writing or modifying any code. Do NOT skip the planning step. Do NOT start coding immediately. Always plan first, wait for approval, then execute.
 
+- **Prefer Godot Built-in Engine Features**: When creating implementation plans or implementing solutions, always check for and prefer Godot's built-in in-engine features (native C++ nodes, properties, and APIs) over custom GDScript workarounds, since engine C++ runs faster than GDScript.
+
 

@@ -126,11 +126,37 @@ const VAT_SHADOW_SHADER := preload("res://shaders/crowd_vat_shadow.gdshader")
 		enable_collision_check = val
 		if is_inside_tree() and is_node_ready():
 			_rebuild_crowd()
+@export_range(0.15, 2.0, 0.05) var collision_check_radius: float = 0.65: ## Horizontal body/arm clearance radius for static obstacles & walls
+	set(val):
+		collision_check_radius = val
+		if is_inside_tree() and is_node_ready():
+			_rebuild_crowd()
+@export_range(0.8, 3.0, 0.05) var collision_check_height: float = 1.75: ## Vertical capsule height for body clearance checks
+	set(val):
+		collision_check_height = val
+		if is_inside_tree() and is_node_ready():
+			_rebuild_crowd()
 @export var enable_ground_snapping: bool = true:
 	set(val):
 		enable_ground_snapping = val
 		if is_inside_tree() and is_node_ready():
 			_rebuild_crowd()
+@export var require_ground_hit: bool = true: ## Reject candidate positions where the downward ground snap ray misses walkable ground
+	set(val):
+		require_ground_hit = val
+		if is_inside_tree() and is_node_ready():
+			_rebuild_crowd()
+@export var enable_enclosure_check: bool = true: ## Detect and reject positions enclosed inside hollow trimesh buildings/structures
+	set(val):
+		enable_enclosure_check = val
+		if is_inside_tree() and is_node_ready():
+			_rebuild_crowd()
+@export_range(4.0, 25.0, 0.5) var enclosure_probe_distance: float = 12.0: ## Horizontal inward ray length when checking if an overhead roof encloses the candidate
+	set(val):
+		enclosure_probe_distance = val
+		if is_inside_tree() and is_node_ready():
+			_rebuild_crowd()
+@export var recheck_ground_collision_on_start: bool = true ## Re-run ground snap & collision checks once after initial physics frames so late-readying colliders are respected
 @export_flags_3d_physics var collision_mask_world: int = 1
 @export var ground_snap_height: float = 0.2:
 	set(val):
@@ -179,6 +205,7 @@ const VAT_SHADOW_SHADER := preload("res://shaders/crowd_vat_shadow.gdshader")
 @export var enable_gun_shooting: bool = true
 @export var enable_balloon_throwing: bool = true
 @export var allow_distant_projectiles: bool = true ## Keep emitting pooled WaterLine & WaterBalloon projectiles when far away with skeletons paused
+@export var cull_offscreen_projectiles: bool = true ## Skip selecting view-culled or distance-hidden specialists for shooting & throwing
 @export var shot_interval_min: float = 2.5
 @export var shot_interval_max: float = 5.5
 @export var balloon_interval_min: float = 3.5
@@ -250,6 +277,33 @@ const VAT_SHADOW_SHADER := preload("res://shaders/crowd_vat_shadow.gdshader")
 		max_render_fade_distance = val
 		if is_inside_tree() and is_node_ready():
 			call("_sync_lod_uniforms_only")
+@export_range(5.0, 150.0, 1.0) var vfx_lod_distance: float = 30.0 ## Camera distance beyond which crowd balloons use low-detail VFX/mesh and ambient splash hit wobble skips
+@export var gun_vfx_waterline_only: bool = true ## Spawn only WaterLine VFX for crowd VAT gunners (skips muzzle flash and splatter VFX)
+
+@export_group("Camera Occlusion Culling")
+@export var enable_camera_frustum_culling: bool = true: ## Hide individual crowd members outside the active Camera3D frustum
+	set(val):
+		enable_camera_frustum_culling = val
+		if is_inside_tree() and is_node_ready():
+			_cull_initialized = false
+@export_range(0.0, 25.0, 0.25) var frustum_cull_margin: float = 6.5: ## Extra margin (meters) around each member so animations, turns, & screen-edge shadows don't pop
+	set(val):
+		frustum_cull_margin = val
+		if is_inside_tree() and is_node_ready():
+			_cull_initialized = false
+@export var enable_wall_occlusion_culling: bool = true: ## Hide frustum-visible crowd grid cells completely blocked by static walls/buildings
+	set(val):
+		enable_wall_occlusion_culling = val
+		if is_inside_tree() and is_node_ready():
+			_cull_initialized = false
+@export_range(0.0, 6.0, 0.25) var wall_occlusion_margin: float = 1.5: ## Extra lateral and depth padding (meters) around occlusion cells before walls can hide them
+	set(val):
+		wall_occlusion_margin = val
+		if is_inside_tree() and is_node_ready():
+			_cull_initialized = false
+@export_range(2.0, 12.0, 0.5) var occlusion_cell_size: float = 4.0 ## Local XZ grid cell size (meters) for grouping wall-occlusion raycasts
+@export_flags_3d_physics var occlusion_raycast_mask: int = 1 ## Physics layers treated as solid visual occluders (static buildings/walls)
+@export_range(0.02, 0.5, 0.01) var occlusion_check_interval: float = 0.04 ## Minimum seconds between camera occlusion checks while camera moves/turns
 
 @export_group("Balloon Pop Animation")
 @export var enable_balloon_pop_in: bool = true ## Pop crowd members in with a playful balloon inflation animation when entering max_render_distance
@@ -348,6 +402,18 @@ var _pop_initialized: bool = false
 var _last_pop_cam_pos: Vector3 = Vector3(1e9, 1e9, 1e9)
 var _active_pop_count: int = 0
 
+var _occlusion_cells: Array[Dictionary] = []
+var _cull_timer: float = 0.0
+var _cull_initialized: bool = false
+var _has_visible_pop_members: bool = false
+var _total_member_count: int = 0
+var _view_culled_count: int = 0
+var _last_spawner_hidden_state: bool = false
+var _startup_recheck_done: bool = false
+var _last_cull_cam_pos: Vector3 = Vector3(1e9, 1e9, 1e9)
+var _last_cull_cam_fwd: Vector3 = Vector3.ZERO
+var _self_physics_rids: Array[RID] = []
+
 # Object pools
 var _pool_container: Node3D = null
 var _water_line_pool: Array[Node3D] = []
@@ -374,6 +440,25 @@ func _ready() -> void:
 			child_entered_tree.connect(_on_editor_child_entered)
 	else:
 		_init_pools()
+		if recheck_ground_collision_on_start and (enable_ground_snapping or enable_collision_check) and not _startup_recheck_done:
+			_schedule_startup_ground_collision_recheck()
+
+
+func _schedule_startup_ground_collision_recheck() -> void:
+	var tree := get_tree()
+	if not tree:
+		return
+	await tree.physics_frame
+	if not is_inside_tree():
+		return
+	tree = get_tree()
+	if not tree:
+		return
+	await tree.physics_frame
+	if not is_inside_tree() or _startup_recheck_done:
+		return
+	_startup_recheck_done = true
+	_rebuild_crowd()
 
 
 func _exit_tree() -> void:
@@ -441,7 +526,7 @@ func _process(delta: float) -> void:
 		return
 
 	_vat_clock += delta
-	if _within_render_dist:
+	if _within_render_dist and not _is_spawner_fully_culled():
 		_sync_specialist_vat_clocks()
 	_update_hit_reactions(delta)
 	_update_vat_actions(delta)
@@ -453,7 +538,16 @@ func _process(delta: float) -> void:
 		_lod_check_timer = 0.0
 		_update_specialist_lod()
 
+	_cull_timer += delta
+	if _cull_timer >= occlusion_check_interval:
+		_cull_timer = 0.0
+		if _within_render_dist and _has_visible_pop_members:
+			_update_camera_occlusion_culling()
+
 	if not _within_render_dist:
+		return
+
+	if cull_offscreen_projectiles and _is_spawner_fully_culled():
 		return
 
 	if enable_gun_shooting and _has_active_vat_gunners() and (_specialists_active or allow_distant_projectiles):
@@ -572,25 +666,51 @@ func _rebuild_crowd() -> void:
 	var half_z := spawn_area_size.z * 0.5
 	var row_jitter_z := minf(0.25, (spawn_area_size.z / maxf(float(row_count), 1.0)) * 0.35)
 
-	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state if (get_world_3d() and (enable_ground_snapping or enable_collision_check)) else null
-	var exclude_rids: Array[RID] = _collect_self_physics_rids()
+	var need_physics := enable_ground_snapping or enable_collision_check or enable_enclosure_check
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state if (get_world_3d() and need_physics) else null
+	var exclude_rids: Array[RID] = _collect_self_physics_rids() if space_state else []
 	var ray_query := PhysicsRayQueryParameters3D.new()
 	ray_query.collision_mask = collision_mask_world
 	ray_query.exclude = exclude_rids
 
+	var check_r := maxf(collision_check_radius, 0.15)
+	var check_h := maxf(collision_check_height, check_r * 2.0)
+	var cap_half_h := check_h * 0.5
 	var check_shape := CapsuleShape3D.new()
-	check_shape.radius = 0.35
-	check_shape.height = 1.6
+	check_shape.radius = check_r
+	check_shape.height = check_h
 	var shape_query := PhysicsShapeQueryParameters3D.new()
 	shape_query.shape = check_shape
 	shape_query.collision_mask = collision_mask_world
 	shape_query.exclude = exclude_rids
 
+	var low_r := minf(check_r * 0.72, 0.45)
+	var low_shape := SphereShape3D.new()
+	low_shape.radius = low_r
+	var low_shape_query := PhysicsShapeQueryParameters3D.new()
+	low_shape_query.shape = low_shape
+	low_shape_query.collision_mask = collision_mask_world
+	low_shape_query.exclude = exclude_rids
+
+	var roof_ray_query := PhysicsRayQueryParameters3D.new()
+	roof_ray_query.collision_mask = collision_mask_world
+	roof_ray_query.collide_with_areas = false
+	roof_ray_query.collide_with_bodies = true
+	roof_ray_query.exclude = exclude_rids
+
+	var wall_ray_query := PhysicsRayQueryParameters3D.new()
+	wall_ray_query.collision_mask = collision_mask_world
+	wall_ray_query.collide_with_areas = false
+	wall_ray_query.collide_with_bodies = true
+	wall_ray_query.exclude = exclude_rids
+
+	var probe_dist := maxf(enclosure_probe_distance, 4.0)
+
 	for i in range(total_crowd_count):
 		var chosen_pos := Vector2.ZERO
 		var chosen_y := 0.0
 		var found := false
-		for _attempt in range(30):
+		for _attempt in range(45):
 			var px := layout_rng.randf_range(-half_x, half_x)
 			var pz := 0.0
 			if organic_scatter:
@@ -628,16 +748,46 @@ func _rebuild_crowd() -> void:
 				ray_query.from = start_world
 				ray_query.to = end_world
 				var hit := space_state.intersect_ray(ray_query)
-				if not hit.is_empty():
+				if hit.is_empty():
+					if require_ground_hit:
+						continue
+				else:
 					if (hit["normal"] as Vector3).y < ground_snap_min_normal_y:
 						continue
 					local_y = (global_transform.affine_inverse() * (hit["position"] as Vector3)).y
 
 			if space_state and enable_collision_check:
-				var world_check := global_transform * Vector3(px, local_y + 0.9, pz)
+				var world_check := global_transform * Vector3(px, local_y + cap_half_h + 0.15, pz)
 				shape_query.transform = Transform3D(Basis.IDENTITY, world_check)
 				if not space_state.intersect_shape(shape_query, 1).is_empty():
 					continue
+				var low_world := global_transform * Vector3(px, local_y + low_r + 0.14, pz)
+				low_shape_query.transform = Transform3D(Basis.IDENTITY, low_world)
+				if not space_state.intersect_shape(low_shape_query, 1).is_empty():
+					continue
+
+			if space_state and enable_enclosure_check:
+				var ground_world := global_transform * Vector3(px, local_y, pz)
+				roof_ray_query.from = ground_world + Vector3(0.0, 30.0, 0.0)
+				roof_ray_query.to = ground_world + Vector3(0.0, 2.1, 0.0)
+				if not space_state.intersect_ray(roof_ray_query).is_empty():
+					var probe_center := ground_world + Vector3(0.0, 1.1, 0.0)
+					var inward_hits := 0
+					var misses := 0
+					for dir_idx in range(4):
+						var dir := Vector3.RIGHT if dir_idx == 0 else (Vector3.LEFT if dir_idx == 1 else (Vector3.BACK if dir_idx == 2 else Vector3.FORWARD))
+						wall_ray_query.from = probe_center + dir * probe_dist
+						wall_ray_query.to = probe_center
+						if not space_state.intersect_ray(wall_ray_query).is_empty():
+							inward_hits += 1
+							if inward_hits >= 3:
+								break
+						else:
+							misses += 1
+							if misses >= 2:
+								break
+					if inward_hits >= 3:
+						continue
 
 			chosen_pos = candidate
 			chosen_y = local_y
@@ -765,9 +915,22 @@ func _rebuild_crowd() -> void:
 	_last_pop_cam_pos = Vector3(1e9, 1e9, 1e9)
 	_pop_initialized = false
 	_active_pop_count = 0
+	_cull_initialized = false
+	_has_visible_pop_members = false
+	_view_culled_count = 0
+	_last_spawner_hidden_state = false
+	for mm_inst in _all_vat_mm_instances():
+		mm_inst.visible = true
+	_cull_timer = fposmod(float(abs(get_instance_id())) * 0.017, maxf(occlusion_check_interval, 0.02))
+	_last_cull_cam_pos = Vector3(1e9, 1e9, 1e9)
+	_last_cull_cam_fwd = Vector3.ZERO
+	_build_occlusion_cells()
 	_sync_shader_params()
 	if not Engine.is_editor_hint() and get_viewport():
 		_update_specialist_lod()
+		if _within_render_dist and _has_visible_pop_members:
+			_update_camera_occlusion_culling(true)
+		_sync_spawner_visibility_state()
 
 
 func _collect_self_physics_rids() -> Array[RID]:
@@ -873,11 +1036,15 @@ func _populate_dancer_multimesh(mm_inst: MultiMeshInstance3D, vat_mesh: Mesh, tr
 		var pop_scales: Array[Vector3] = []
 		pop_scales.resize(transforms.size())
 		pop_scales.fill(Vector3.ONE)
+		var view_culled := PackedByteArray()
+		view_culled.resize(transforms.size())
+		view_culled.fill(0)
 		v_dict["custom_base"] = custom_base
 		v_dict["front_flags"] = front_flags
 		v_dict["pop_states"] = pop_states
 		v_dict["pop_timers"] = pop_timers
 		v_dict["pop_scales"] = pop_scales
+		v_dict["view_culled"] = view_culled
 
 
 func _populate_specialist_vat_multimesh(v_idx: int, slots: Array[Dictionary], colors: PackedInt32Array, layout_rng: RandomNumberGenerator, preferred_clip: String) -> void:
@@ -991,12 +1158,16 @@ func _populate_specialist_vat_multimesh(v_idx: int, slots: Array[Dictionary], co
 	var pop_scales: Array[Vector3] = []
 	pop_scales.resize(slots.size())
 	pop_scales.fill(Vector3.ONE)
+	var view_culled := PackedByteArray()
+	view_culled.resize(slots.size())
+	view_culled.fill(0)
 
 	v["custom_base"] = custom_base
 	v["front_flags"] = front_flags
 	v["pop_states"] = pop_states
 	v["pop_timers"] = pop_timers
 	v["pop_scales"] = pop_scales
+	v["view_culled"] = view_culled
 	if prop_mm:
 		_gun_prop_variant["custom_base"] = prop_custom_base
 		_gun_prop_variant["front_flags"] = prop_front_flags
@@ -1006,6 +1177,13 @@ func _clear_preview() -> void:
 	_reset_active_vat_actions()
 	_active_pop_count = 0
 	_pop_initialized = false
+	_cull_initialized = false
+	_has_visible_pop_members = false
+	_total_member_count = 0
+	_view_culled_count = 0
+	_last_spawner_hidden_state = false
+	_occlusion_cells.clear()
+	_self_physics_rids.clear()
 	if is_instance_valid(_hitbox_container):
 		_hitbox_container.queue_free()
 		_hitbox_container = null
@@ -1026,6 +1204,8 @@ func _clear_preview() -> void:
 			v["pop_timers"] = PackedFloat32Array()
 		if v.has("pop_scales"):
 			(v["pop_scales"] as Array[Vector3]).clear()
+		if v.has("view_culled"):
+			v["view_culled"] = PackedByteArray()
 		(v["hits"] as Dictionary).clear()
 		var mm_inst: MultiMeshInstance3D = v.get("mm_inst")
 		if mm_inst and mm_inst.multimesh:
@@ -1043,7 +1223,7 @@ func _clear_preview() -> void:
 
 
 func _sync_vat_hitboxes() -> void:
-	var active := enable_hitboxes and _hitboxes_within_dist
+	var active := enable_hitboxes and _hitboxes_within_dist and (not _pop_initialized or _has_visible_pop_members)
 	var monitor_overlap := active and monitor_physics_projectiles
 	for hb in _vat_hitbox_pool:
 		if is_instance_valid(hb):
@@ -1146,7 +1326,7 @@ func _apply_render_distance() -> void:
 
 
 func _apply_vat_shadow_state() -> void:
-	var shadow_on := bool(enable_vat_shadows) and bool(_shadows_active)
+	var shadow_on := bool(enable_vat_shadows) and bool(_shadows_active) and not _is_spawner_fully_culled()
 	for v in _vat_variants:
 		if v.is_empty():
 			continue
@@ -1347,6 +1527,329 @@ func _get_member_pop_scale(v: Dictionary, inst_idx: int) -> Vector3:
 	return Vector3.ONE
 
 
+func _is_member_view_culled(v: Dictionary, inst_idx: int) -> bool:
+	var view_culled: PackedByteArray = v.get("view_culled", PackedByteArray())
+	return inst_idx >= 0 and inst_idx < view_culled.size() and view_culled[inst_idx] != 0
+
+
+func _get_member_render_scale(v: Dictionary, inst_idx: int) -> Vector3:
+	if _is_member_view_culled(v, inst_idx):
+		return Vector3.ZERO
+	return _get_member_pop_scale(v, inst_idx)
+
+
+func _is_spawner_fully_culled() -> bool:
+	if Engine.is_editor_hint():
+		return false
+	if _pop_initialized and not _has_visible_pop_members:
+		return true
+	return _total_member_count > 0 and _view_culled_count >= _total_member_count
+
+
+func _sync_spawner_visibility_state() -> void:
+	var fully_hidden := _is_spawner_fully_culled()
+	if fully_hidden == _last_spawner_hidden_state:
+		return
+	var was_hidden := _last_spawner_hidden_state
+	_last_spawner_hidden_state = fully_hidden
+	for mm_inst in _all_vat_mm_instances():
+		mm_inst.visible = not fully_hidden
+	_apply_vat_shadow_state()
+	if was_hidden and not fully_hidden:
+		_sync_specialist_vat_clocks()
+		_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
+		_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
+
+
+func _build_occlusion_cells() -> void:
+	_occlusion_cells.clear()
+	_total_member_count = 0
+	_view_culled_count = 0
+	_self_physics_rids = _collect_self_physics_rids()
+	var cell_sz := maxf(occlusion_cell_size, 1.5)
+	var buckets: Dictionary = {} # Vector2i -> Array[Dictionary]
+
+	for v_idx in range(_vat_variants.size()):
+		var v: Dictionary = _vat_variants[v_idx]
+		if v.is_empty() or not bool(v.get("active", false)):
+			continue
+		var mm := v.get("mm") as MultiMesh
+		if not mm or mm.instance_count <= 0:
+			continue
+		var xforms: Array[Transform3D] = v.get("transforms", [])
+		var mm_inst := v.get("mm_inst") as MultiMeshInstance3D
+		var mm_offset := mm_inst.transform if mm_inst else Transform3D.IDENTITY
+		var count := mini(xforms.size(), mm.instance_count)
+		_total_member_count += count
+		var cull_pts := PackedVector3Array()
+		cull_pts.resize(count)
+
+		for i in range(count):
+			var p := mm_offset * xforms[i].origin + Vector3(0.0, 0.9, 0.0)
+			cull_pts[i] = p
+			var key := Vector2i(floori(p.x / cell_sz), floori(p.z / cell_sz))
+			if not buckets.has(key):
+				buckets[key] = []
+			(buckets[key] as Array).append({"v_idx": v_idx, "inst_idx": i, "pos": p})
+
+		v["cull_points"] = cull_pts
+
+	for key in buckets.keys():
+		var list: Array = buckets[key]
+		if list.is_empty():
+			continue
+		var sum_p := Vector3.ZERO
+		for item in list:
+			sum_p += item["pos"] as Vector3
+		var center := sum_p / float(list.size())
+		var max_sq := 0.0
+		var v_indices := PackedInt32Array()
+		var inst_indices := PackedInt32Array()
+		v_indices.resize(list.size())
+		inst_indices.resize(list.size())
+		for k in range(list.size()):
+			var item: Dictionary = list[k]
+			var d_sq := (item["pos"] as Vector3).distance_squared_to(center)
+			if d_sq > max_sq:
+				max_sq = d_sq
+			v_indices[k] = int(item["v_idx"])
+			inst_indices[k] = int(item["inst_idx"])
+		var radius := sqrt(max_sq) + 1.0
+		var span := radius
+		_occlusion_cells.append({
+			"center_local": center,
+			"radius": radius,
+			"span": span,
+			"prev_state": -1,
+			"v_indices": v_indices,
+			"inst_indices": inst_indices,
+		})
+
+
+func _reset_view_culling() -> void:
+	for cell in _occlusion_cells:
+		cell["prev_state"] = -1
+	_view_culled_count = 0
+	var prop_mm := _gun_prop_variant.get("mm") as MultiMesh if not _gun_prop_variant.is_empty() else null
+	for v_idx in range(_vat_variants.size()):
+		var v: Dictionary = _vat_variants[v_idx]
+		if v.is_empty() or not bool(v.get("active", false)):
+			continue
+		var mm := v.get("mm") as MultiMesh
+		if not mm or mm.instance_count <= 0:
+			continue
+		var view_culled: PackedByteArray = v.get("view_culled", PackedByteArray())
+		var xforms: Array[Transform3D] = v.get("transforms", [])
+		var count := mini(mini(xforms.size(), mm.instance_count), view_culled.size())
+		for i in range(count):
+			if view_culled[i] != 0:
+				view_culled[i] = 0
+				var pop_sc := _get_member_pop_scale(v, i)
+				if pop_sc.length_squared() > 0.000001:
+					var out_xf := xforms[i].scaled_local(pop_sc)
+					mm.set_instance_transform(i, out_xf)
+					if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
+						prop_mm.set_instance_transform(i, out_xf)
+	_sync_spawner_visibility_state()
+
+
+func _update_camera_occlusion_culling(force: bool = false) -> void:
+	if Engine.is_editor_hint() or _occlusion_cells.is_empty():
+		return
+	if not enable_camera_frustum_culling and not enable_wall_occlusion_culling:
+		if _cull_initialized:
+			_reset_view_culling()
+			_cull_initialized = false
+		return
+	if not _pop_initialized or not _has_visible_pop_members:
+		return
+
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if not cam:
+		return
+
+	var cam_pos := cam.global_position
+	var cam_fwd := -cam.global_basis.z
+	if _cull_initialized and not force:
+		if cam_pos.distance_squared_to(_last_cull_cam_pos) < 0.0225 and cam_fwd.dot(_last_cull_cam_fwd) > 0.999:
+			return
+
+	_cull_initialized = true
+	_last_cull_cam_pos = cam_pos
+	_last_cull_cam_fwd = cam_fwd
+
+	var local_planes: Array[Plane] = []
+	if enable_camera_frustum_culling:
+		var world_planes: Array[Plane] = cam.get_frustum()
+		var spawner_basis_t := global_transform.basis.transposed()
+		var spawner_origin := global_transform.origin
+		var test_inside_local := to_local(cam_pos + cam_fwd * clampf(cam.near + 2.0, 0.5, cam.far * 0.5))
+		for wp in world_planes:
+			var ln := spawner_basis_t * wp.normal
+			var ln_len := ln.length()
+			if ln_len < 0.00001:
+				continue
+			var ld := (wp.d - wp.normal.dot(spawner_origin)) / ln_len
+			var lp := Plane(ln / ln_len, ld)
+			if lp.distance_to(test_inside_local) > 0.0:
+				lp = Plane(-lp.normal, -lp.d)
+			local_planes.append(lp)
+
+	var v_count := mini(_vat_variants.size(), 5)
+	var variant_mms: Array[MultiMesh] = [null, null, null, null, null]
+	var variant_culled: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), PackedByteArray(), PackedByteArray(), PackedByteArray()]
+	var variant_pts: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	var variant_xforms: Array[Array] = [[], [], [], [], []]
+	var variant_pops: Array[Array] = [[], [], [], [], []]
+	for v_idx in range(v_count):
+		var v: Dictionary = _vat_variants[v_idx]
+		if v.is_empty() or not bool(v.get("active", false)):
+			continue
+		variant_mms[v_idx] = v.get("mm") as MultiMesh
+		variant_culled[v_idx] = v.get("view_culled", PackedByteArray())
+		variant_pts[v_idx] = v.get("cull_points", PackedVector3Array())
+		variant_xforms[v_idx] = v.get("transforms", [])
+		variant_pops[v_idx] = v.get("pop_scales", [])
+
+	var prop_mm := _gun_prop_variant.get("mm") as MultiMesh if not _gun_prop_variant.is_empty() else null
+
+	# Spawner-level bounding-sphere early-out against frustum
+	if enable_camera_frustum_culling and not local_planes.is_empty():
+		var spawner_out := _crowd_bound_radius + frustum_cull_margin
+		var spawner_culled := false
+		for lp in local_planes:
+			if lp.distance_to(_crowd_local_center) > spawner_out:
+				spawner_culled = true
+				break
+		if spawner_culled:
+			for cell in _occlusion_cells:
+				if int(cell["prev_state"]) == 2:
+					continue
+				cell["prev_state"] = 2
+				var v_indices: PackedInt32Array = cell["v_indices"]
+				var inst_indices: PackedInt32Array = cell["inst_indices"]
+				for k in range(v_indices.size()):
+					var v_idx := v_indices[k]
+					var idx := inst_indices[k]
+					var mm := variant_mms[v_idx]
+					var view_culled := variant_culled[v_idx]
+					if not mm or idx >= mm.instance_count or idx >= view_culled.size():
+						continue
+					if view_culled[idx] != 1:
+						view_culled[idx] = 1
+						_view_culled_count += 1
+						var pops := variant_pops[v_idx]
+						if idx < pops.size() and (pops[idx] as Vector3).length_squared() > 0.000001:
+							var xforms := variant_xforms[v_idx]
+							if idx < xforms.size():
+								var out_xf := (xforms[idx] as Transform3D).scaled_local(Vector3.ZERO)
+								mm.set_instance_transform(idx, out_xf)
+								if v_idx == 3 and prop_mm and idx < prop_mm.instance_count:
+									prop_mm.set_instance_transform(idx, out_xf)
+			_sync_spawner_visibility_state()
+			return
+
+	var space_state: PhysicsDirectSpaceState3D = null
+	var ray_query: PhysicsRayQueryParameters3D = null
+	if enable_wall_occlusion_culling and occlusion_raycast_mask != 0 and get_world_3d():
+		space_state = get_world_3d().direct_space_state
+		if space_state:
+			ray_query = PhysicsRayQueryParameters3D.new()
+			ray_query.collision_mask = occlusion_raycast_mask
+			ray_query.collide_with_areas = false
+			ray_query.collide_with_bodies = true
+			ray_query.hit_from_inside = false
+			ray_query.exclude = _self_physics_rids
+
+	for cell in _occlusion_cells:
+		var center_local: Vector3 = cell["center_local"]
+		var cell_radius: float = cell["radius"]
+		var cell_span: float = cell["span"]
+		var cell_state := 0 # 0 = all inside, 1 = straddling frustum edge, 2 = all culled
+
+		if enable_camera_frustum_culling and not local_planes.is_empty():
+			var out_cutoff := cell_radius + frustum_cull_margin
+			var in_cutoff := frustum_cull_margin - cell_radius
+			for lp in local_planes:
+				var d := lp.distance_to(center_local)
+				if d > out_cutoff:
+					cell_state = 2
+					break
+				elif d > in_cutoff:
+					cell_state = 1
+
+		if cell_state != 2 and ray_query != null:
+			var world_center := global_transform * center_local
+			var dist_sq := world_center.distance_squared_to(cam_pos)
+			var wall_pad := maxf(wall_occlusion_margin, 0.0)
+			var min_occ_dist := cell_radius + wall_pad + 6.0
+			var max_occ_dist := max_render_distance + cell_radius
+			if dist_sq > min_occ_dist * min_occ_dist and dist_sq <= max_occ_dist * max_occ_dist:
+				var dist := sqrt(dist_sq)
+				var dir := (world_center - cam_pos) / dist
+				var side := Vector3(-dir.z, 0.0, dir.x)
+				if side.length_squared() < 0.001:
+					side = Vector3.RIGHT
+				else:
+					side = side.normalized()
+				var head_center := world_center + Vector3(0.0, 1.05, 0.0)
+				var stop_ratio := clampf((dist - cell_radius - wall_pad) / dist, 0.05, 1.0)
+				var side_off := side * (cell_span + wall_pad)
+				ray_query.from = cam_pos
+				ray_query.to = cam_pos.lerp(head_center, stop_ratio)
+				var all_blocked := not space_state.intersect_ray(ray_query).is_empty()
+				if all_blocked:
+					ray_query.to = cam_pos.lerp(head_center - side_off, stop_ratio)
+					all_blocked = not space_state.intersect_ray(ray_query).is_empty()
+					if all_blocked:
+						ray_query.to = cam_pos.lerp(head_center + side_off, stop_ratio)
+						all_blocked = not space_state.intersect_ray(ray_query).is_empty()
+				if all_blocked:
+					cell_state = 2
+
+		if (cell_state == 0 or cell_state == 2) and int(cell["prev_state"]) == cell_state:
+			continue
+		cell["prev_state"] = cell_state
+
+		var v_indices: PackedInt32Array = cell["v_indices"]
+		var inst_indices: PackedInt32Array = cell["inst_indices"]
+		for k in range(v_indices.size()):
+			var v_idx := v_indices[k]
+			var idx := inst_indices[k]
+			var mm := variant_mms[v_idx]
+			var view_culled := variant_culled[v_idx]
+			if not mm or idx >= mm.instance_count or idx >= view_culled.size():
+				continue
+
+			var target_culled := 0
+			if cell_state == 2:
+				target_culled = 1
+			elif cell_state == 1:
+				var cull_pts := variant_pts[v_idx]
+				if idx < cull_pts.size():
+					var pt := cull_pts[idx]
+					for lp in local_planes:
+						if lp.distance_to(pt) > frustum_cull_margin:
+							target_culled = 1
+							break
+
+			if view_culled[idx] != target_culled:
+				view_culled[idx] = target_culled
+				_view_culled_count += (1 if target_culled == 1 else -1)
+				var pops := variant_pops[v_idx]
+				var pop_sc: Vector3 = (pops[idx] as Vector3) if idx < pops.size() else Vector3.ONE
+				if pop_sc.length_squared() > 0.000001:
+					var xforms := variant_xforms[v_idx]
+					if idx < xforms.size():
+						var out_xf := (xforms[idx] as Transform3D).scaled_local(Vector3.ZERO if target_culled == 1 else pop_sc)
+						mm.set_instance_transform(idx, out_xf)
+						if v_idx == 3 and prop_mm and idx < prop_mm.instance_count:
+							prop_mm.set_instance_transform(idx, out_xf)
+
+	_sync_spawner_visibility_state()
+
+
 func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 	_last_pop_cam_pos = cam_world
 	var first_snap := not _pop_initialized
@@ -1358,6 +1861,7 @@ func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 
 	var wave_in_idx := 0
 	var wave_out_idx := 0
+	var visible_pop_count := 0
 
 	for v_idx in range(_vat_variants.size()):
 		var v: Dictionary = _vat_variants[v_idx]
@@ -1373,6 +1877,7 @@ func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 		var pop_states: PackedByteArray = v.get("pop_states", PackedByteArray())
 		var pop_timers: PackedFloat32Array = v.get("pop_timers", PackedFloat32Array())
 		var pop_scales: Array[Vector3] = v.get("pop_scales", [])
+		var view_culled: PackedByteArray = v.get("view_culled", PackedByteArray())
 		if pop_states.size() != count:
 			continue
 
@@ -1381,6 +1886,7 @@ func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 			var world_pos := mm_world_base * base_xf.origin
 			var d_sq := world_pos.distance_squared_to(cam_world)
 			var st := pop_states[i]
+			var is_culled := (i < view_culled.size() and view_culled[i] != 0)
 
 			if first_snap:
 				if d_sq > enter_dist_sq:
@@ -1395,6 +1901,7 @@ func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 					pop_states[i] = _POP_VISIBLE
 					pop_timers[i] = 0.0
 					pop_scales[i] = Vector3.ONE
+					visible_pop_count += 1
 				continue
 
 			if (st == _POP_HIDDEN or st == _POP_OUT) and d_sq <= enter_dist_sq:
@@ -1409,19 +1916,21 @@ func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 					if delay <= 0.0:
 						var sc := Vector3(0.2, 0.02, 0.2)
 						pop_scales[i] = sc
-						var pop_xf := base_xf.scaled_local(sc)
-						mm.set_instance_transform(i, pop_xf)
-						if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
-							prop_mm.set_instance_transform(i, pop_xf)
+						if not is_culled:
+							var pop_xf := base_xf.scaled_local(sc)
+							mm.set_instance_transform(i, pop_xf)
+							if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
+								prop_mm.set_instance_transform(i, pop_xf)
 				else:
 					if was_active:
 						_active_pop_count = maxi(_active_pop_count - 1, 0)
 					pop_states[i] = _POP_VISIBLE
 					pop_timers[i] = 0.0
 					pop_scales[i] = Vector3.ONE
-					mm.set_instance_transform(i, base_xf)
-					if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
-						prop_mm.set_instance_transform(i, base_xf)
+					if not is_culled:
+						mm.set_instance_transform(i, base_xf)
+						if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
+							prop_mm.set_instance_transform(i, base_xf)
 			elif (st == _POP_VISIBLE or st == _POP_IN) and d_sq > exit_dist_sq:
 				var was_active := (st == _POP_IN)
 				if enable_balloon_pop_out:
@@ -1441,6 +1950,11 @@ func _update_balloon_pop_triggers(cam_world: Vector3) -> void:
 					mm.set_instance_transform(i, zero_xf)
 					if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
 						prop_mm.set_instance_transform(i, zero_xf)
+
+			if pop_states[i] != _POP_HIDDEN:
+				visible_pop_count += 1
+
+	_has_visible_pop_members = visible_pop_count > 0
 
 
 func _update_balloon_pops(delta: float) -> void:
@@ -1462,6 +1976,7 @@ func _update_balloon_pops(delta: float) -> void:
 		var pop_states: PackedByteArray = v.get("pop_states", PackedByteArray())
 		var pop_timers: PackedFloat32Array = v.get("pop_timers", PackedFloat32Array())
 		var pop_scales: Array[Vector3] = v.get("pop_scales", [])
+		var view_culled: PackedByteArray = v.get("view_culled", PackedByteArray())
 		if pop_states.size() != count:
 			continue
 
@@ -1478,10 +1993,12 @@ func _update_balloon_pops(delta: float) -> void:
 			var u := clampf(t / dur, 0.0, 1.0)
 			var sc := Vector3.ONE if (is_in and u >= 1.0) else (Vector3.ZERO if (not is_in and u >= 1.0) else _eval_balloon_pop_scale(is_in, u))
 			pop_scales[i] = sc
-			var final_xf := xforms[i].scaled_local(sc)
-			mm.set_instance_transform(i, final_xf)
-			if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
-				prop_mm.set_instance_transform(i, final_xf)
+			var is_culled := (i < view_culled.size() and view_culled[i] != 0)
+			if not is_culled:
+				var final_xf := xforms[i].scaled_local(sc)
+				mm.set_instance_transform(i, final_xf)
+				if v_idx == 3 and prop_mm and i < prop_mm.instance_count:
+					prop_mm.set_instance_transform(i, final_xf)
 			if u >= 1.0:
 				pop_states[i] = _POP_VISIBLE if is_in else _POP_HIDDEN
 				_active_pop_count = maxi(_active_pop_count - 1, 0)
@@ -1496,15 +2013,21 @@ func _update_specialist_lod() -> void:
 	var dist := crowd_world_center.distance_to(cam_world)
 	var dist_to_edge := maxf(dist - _crowd_bound_radius, 0.0)
 
+	var prev_has_vis := _has_visible_pop_members
 	if not _pop_initialized or not (_last_pop_cam_pos is Vector3) or cam_world.distance_squared_to(_last_pop_cam_pos) > 0.25:
 		_update_balloon_pop_triggers(cam_world)
 
 	var render_exit_cutoff := max_render_distance + (maxf(balloon_pop_hysteresis, 0.0) if enable_balloon_pop_out else 0.0)
+	var prev_within_render_dist := _within_render_dist
 	_within_render_dist = (dist_to_edge <= max_render_distance) if not _within_render_dist else (dist_to_edge <= render_exit_cutoff)
+	if _within_render_dist and _has_visible_pop_members and (not prev_within_render_dist or not prev_has_vis):
+		_update_camera_occlusion_culling(true)
+	if prev_has_vis != _has_visible_pop_members:
+		_sync_spawner_visibility_state()
 	_specialists_active = dist_to_edge <= specialist_active_distance
 
 	var new_hitboxes := dist_to_edge <= hitbox_active_distance
-	if new_hitboxes != _hitboxes_within_dist:
+	if new_hitboxes != _hitboxes_within_dist or prev_has_vis != _has_visible_pop_members:
 		_hitboxes_within_dist = new_hitboxes
 		_sync_vat_hitboxes()
 
@@ -1513,6 +2036,9 @@ func _update_specialist_lod() -> void:
 	if new_shadows != _shadows_active:
 		_shadows_active = new_shadows
 		_apply_vat_shadow_state()
+		if new_shadows:
+			_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
+			_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
 
 	var outline_cutoff := max_render_distance if keep_front_row_outline else outline_active_distance
 	var new_outlines := dist_to_edge <= (outline_cutoff + 2.0)
@@ -1526,34 +2052,42 @@ func _update_specialist_lod() -> void:
 				elif not new_outlines and mat.next_pass != null:
 					_cached_next_passes[mat] = mat.next_pass
 					mat.next_pass = null
+		if new_outlines:
+			_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
+			_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
 
-	if not (_last_lod_ref_pos is Vector3) or cam_world.distance_squared_to(_last_lod_ref_pos) > 0.0025:
-		_sync_lod_shader_uniforms(cam_world)
+	if not _is_spawner_fully_culled() and (_outlines_active or _shadows_active):
+		if not (_last_lod_ref_pos is Vector3) or cam_world.distance_squared_to(_last_lod_ref_pos) > 0.0025:
+			_sync_lod_shader_uniforms(cam_world)
 
-	if (keep_front_row_outline or keep_front_row_shadow) and (not (_last_front_cam_pos is Vector3) or cam_world.distance_squared_to(_last_front_cam_pos) > 0.25):
-		_update_front_row_mask(cam_world)
+		if (keep_front_row_outline or keep_front_row_shadow) and (not (_last_front_cam_pos is Vector3) or cam_world.distance_squared_to(_last_front_cam_pos) > 0.25):
+			_update_front_row_mask(cam_world)
+
+
+func _set_mm_vat_clock(mm_inst: Variant) -> void:
+	if not (mm_inst is MultiMeshInstance3D):
+		return
+	var mat := (mm_inst as MultiMeshInstance3D).material_override as ShaderMaterial
+	if not mat:
+		return
+	mat.set_shader_parameter("vat_time_override", _vat_clock)
+	var next_mat := mat.next_pass as ShaderMaterial
+	if next_mat:
+		next_mat.set_shader_parameter("vat_time_override", _vat_clock)
 
 
 func _sync_specialist_vat_clocks() -> void:
-	for mm_inst in [
-		_vat_variants[3].get("mm_inst") if _vat_variants.size() > 3 else null,
-		_gun_prop_variant.get("mm_inst"),
-		_vat_variants[4].get("mm_inst") if _vat_variants.size() > 4 else null,
-	]:
-		if not (mm_inst is MultiMeshInstance3D):
-			continue
-		var mat := (mm_inst as MultiMeshInstance3D).material_override as ShaderMaterial
-		if not mat:
-			continue
-		mat.set_shader_parameter("vat_time_override", _vat_clock)
-		var next_mat := mat.next_pass as ShaderMaterial
-		if next_mat:
-			next_mat.set_shader_parameter("vat_time_override", _vat_clock)
-	for v_idx in [3, 4]:
-		if _vat_variants.size() > v_idx and not _vat_variants[v_idx].is_empty():
-			var shadow_mat := _vat_variants[v_idx].get("shadow_mat") as ShaderMaterial
-			if shadow_mat:
-				shadow_mat.set_shader_parameter("vat_time_override", _vat_clock)
+	if _vat_variants.size() > 3:
+		_set_mm_vat_clock(_vat_variants[3].get("mm_inst"))
+		var sm3 := _vat_variants[3].get("shadow_mat") as ShaderMaterial
+		if sm3 and _shadows_active:
+			sm3.set_shader_parameter("vat_time_override", _vat_clock)
+	_set_mm_vat_clock(_gun_prop_variant.get("mm_inst"))
+	if _vat_variants.size() > 4:
+		_set_mm_vat_clock(_vat_variants[4].get("mm_inst"))
+		var sm4 := _vat_variants[4].get("shadow_mat") as ShaderMaterial
+		if sm4 and _shadows_active:
+			sm4.set_shader_parameter("vat_time_override", _vat_clock)
 
 
 func _has_active_vat_gunners() -> bool:
@@ -1598,14 +2132,29 @@ func _compute_target_local_yaw(inst_local_origin: Vector3, world_target_pos: Vec
 	return Basis.looking_at(local_dir.normalized(), Vector3.UP).get_euler().y
 
 
+func _collect_available_specialist_candidates(v: Dictionary) -> Array[int]:
+	var idle_states: Array[Dictionary] = v.get("idle_states", [])
+	var view_culled: PackedByteArray = v.get("view_culled", PackedByteArray())
+	var pop_states: PackedByteArray = v.get("pop_states", PackedByteArray())
+	var filter_culled := cull_offscreen_projectiles
+	var candidates: Array[int] = []
+	for i in range(idle_states.size()):
+		if _specialists_active and bool(idle_states[i]["busy"]):
+			continue
+		if filter_culled:
+			if i < view_culled.size() and view_culled[i] != 0:
+				continue
+			if i < pop_states.size() and pop_states[i] == _POP_HIDDEN:
+				continue
+		candidates.append(i)
+	return candidates
+
+
 func _trigger_vat_gun_shot() -> void:
 	var v: Dictionary = _vat_variants[3]
 	var idle_states: Array[Dictionary] = v["idle_states"]
 	var transforms: Array[Transform3D] = v["transforms"]
-	var candidates: Array[int] = []
-	for i in range(idle_states.size()):
-		if not _specialists_active or not bool(idle_states[i]["busy"]):
-			candidates.append(i)
+	var candidates := _collect_available_specialist_candidates(v)
 	if candidates.is_empty():
 		return
 
@@ -1679,10 +2228,7 @@ func _trigger_vat_balloon_throw() -> void:
 	var v: Dictionary = _vat_variants[4]
 	var idle_states: Array[Dictionary] = v["idle_states"]
 	var transforms: Array[Transform3D] = v["transforms"]
-	var candidates: Array[int] = []
-	for i in range(idle_states.size()):
-		if not _specialists_active or not bool(idle_states[i]["busy"]):
-			candidates.append(i)
+	var candidates := _collect_available_specialist_candidates(v)
 	if candidates.is_empty():
 		return
 
@@ -1822,7 +2368,7 @@ func _update_vat_actions(delta: float) -> void:
 			state["cur_yaw"] = cur_yaw
 			var new_xform := Transform3D(Basis(Vector3.UP, cur_yaw).scaled(Vector3(inst_scale, inst_scale, inst_scale)), state["origin"] as Vector3)
 			transforms[inst_idx] = new_xform
-			var popped_xform := new_xform.scaled_local(_get_member_pop_scale(v, inst_idx))
+			var popped_xform := new_xform.scaled_local(_get_member_render_scale(v, inst_idx))
 			mm.set_instance_transform(inst_idx, popped_xform)
 			if prop_mm:
 				prop_mm.set_instance_transform(inst_idx, popped_xform)
@@ -1861,12 +2407,13 @@ func _update_vat_actions(delta: float) -> void:
 
 			if not bool(act["fired"]) and elapsed >= float(act["fire_time"]):
 				act["fired"] = true
-				var inst_world := global_transform * new_xform
-				var world_muzzle_pos := inst_world * (act["local_muzzle_pos"] as Vector3)
-				var world_muzzle_basis := (inst_world.basis * (act["local_muzzle_basis"] as Basis)).orthonormalized()
-				var target_pos: Vector3 = act["target_pos"]
-				projectile_spawn_requested.emit("gun", world_muzzle_pos, target_pos, inst_idx)
-				_spawn_water_gun_vfx_world(Transform3D(world_muzzle_basis, world_muzzle_pos), world_muzzle_pos, target_pos)
+				if not (cull_offscreen_projectiles and (_is_member_view_culled(v, inst_idx) or _get_member_pop_scale(v, inst_idx).length_squared() <= 0.000001)):
+					var inst_world := global_transform * new_xform
+					var world_muzzle_pos := inst_world * (act["local_muzzle_pos"] as Vector3)
+					var world_muzzle_basis := (inst_world.basis * (act["local_muzzle_basis"] as Basis)).orthonormalized()
+					var target_pos: Vector3 = act["target_pos"]
+					projectile_spawn_requested.emit("gun", world_muzzle_pos, target_pos, inst_idx)
+					_spawn_water_gun_vfx_world(Transform3D(world_muzzle_basis, world_muzzle_pos), world_muzzle_pos, target_pos)
 
 			if elapsed >= duration:
 				var new_phase := crossfade - _vat_clock
@@ -1895,7 +2442,7 @@ func _update_vat_actions(delta: float) -> void:
 			state["cur_yaw"] = cur_yaw
 			var new_xform := Transform3D(Basis(Vector3.UP, cur_yaw).scaled(Vector3(inst_scale, inst_scale, inst_scale)), state["origin"] as Vector3)
 			transforms[inst_idx] = new_xform
-			mm.set_instance_transform(inst_idx, new_xform.scaled_local(_get_member_pop_scale(v, inst_idx)))
+			mm.set_instance_transform(inst_idx, new_xform.scaled_local(_get_member_render_scale(v, inst_idx)))
 
 			var b_idle_start: float = act["b_idle_start"]
 			var b_idle_count: float = act["b_idle_count"]
@@ -1925,14 +2472,17 @@ func _update_vat_actions(delta: float) -> void:
 						if is_instance_valid(hb):
 							hb.visible = false
 						act["hand_balloon"] = null
-						var world_release_pos := (global_transform * new_xform) * (act["local_release_pos"] as Vector3)
-						var target_pos: Vector3 = act["target_pos"]
-						projectile_spawn_requested.emit("balloon", world_release_pos, target_pos, inst_idx)
-						_spawn_balloon_projectile(world_release_pos, target_pos, func():
+						if cull_offscreen_projectiles and (_is_member_view_culled(v, inst_idx) or _get_member_pop_scale(v, inst_idx).length_squared() <= 0.000001):
 							act["exploded"] = true
-						)
+						else:
+							var world_release_pos := (global_transform * new_xform) * (act["local_release_pos"] as Vector3)
+							var target_pos: Vector3 = act["target_pos"]
+							projectile_spawn_requested.emit("balloon", world_release_pos, target_pos, inst_idx)
+							_spawn_balloon_projectile(world_release_pos, target_pos, func():
+								act["exploded"] = true
+							)
 					elif is_instance_valid(hb):
-						var pop_sc := _get_member_pop_scale(v, inst_idx)
+						var pop_sc := _get_member_render_scale(v, inst_idx)
 						if elapsed < crossfade * 0.5 or pop_sc.y <= 0.01:
 							hb.visible = false
 						else:
@@ -1999,30 +2549,41 @@ func _update_vat_actions(delta: float) -> void:
 		i -= 1
 
 
-func _spawn_water_gun_vfx_world(muzzle_world_xform: Transform3D, muzzle_pos: Vector3, target_pos: Vector3) -> void:
-	var cur_muzzle_scale := Vector3(0.2, 0.2, 0.2)
-	var cur_impact_scale := Vector3(0.4, 0.4, 0.4)
+func _is_beyond_vfx_lod(world_pos: Vector3) -> bool:
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if not cam:
+		return false
+	return world_pos.distance_squared_to(cam.global_position) > (vfx_lod_distance * vfx_lod_distance)
 
-	var muzzle_vfx := _get_pooled_node(_muzzle_vfx_pool, "_muzzle_vfx_idx")
-	if muzzle_vfx:
-		muzzle_vfx.global_transform = muzzle_world_xform
-		muzzle_vfx.scale = cur_muzzle_scale
-		muzzle_vfx.visible = true
-		_trigger_vfx_node(muzzle_vfx, "Muzzle")
-		_hide_after_delay(muzzle_vfx, 1.2)
+
+func _spawn_water_gun_vfx_world(muzzle_world_xform: Transform3D, muzzle_pos: Vector3, target_pos: Vector3) -> void:
+	var skip_extra_vfx := gun_vfx_waterline_only or _is_beyond_vfx_lod(muzzle_pos)
+	if not skip_extra_vfx:
+		var cur_muzzle_scale := Vector3(0.2, 0.2, 0.2)
+		var muzzle_vfx := _get_pooled_node(_muzzle_vfx_pool, "_muzzle_vfx_idx")
+		if muzzle_vfx:
+			muzzle_vfx.global_transform = muzzle_world_xform
+			muzzle_vfx.scale = cur_muzzle_scale
+			muzzle_vfx.visible = true
+			_trigger_vfx_node(muzzle_vfx, "Muzzle")
+			_hide_after_delay(muzzle_vfx, 1.2)
 
 	var line := _get_pooled_node(_water_line_pool, "_water_line_idx")
 	if line and line.has_method("set_line"):
 		line.visible = true
 		line.set_line(muzzle_pos, target_pos)
 
-	var hit_vfx := _get_pooled_node(_hit_vfx_pool, "_hit_vfx_idx")
-	if hit_vfx:
-		_place_hit_vfx(hit_vfx, muzzle_pos, target_pos, cur_impact_scale)
-		_trigger_vfx_node(hit_vfx, "Muzzle")
-		_hide_after_delay(hit_vfx, 1.2)
+	if not skip_extra_vfx:
+		var cur_impact_scale := Vector3(0.4, 0.4, 0.4)
+		var hit_vfx := _get_pooled_node(_hit_vfx_pool, "_hit_vfx_idx")
+		if hit_vfx:
+			_place_hit_vfx(hit_vfx, muzzle_pos, target_pos, cur_impact_scale)
+			_trigger_vfx_node(hit_vfx, "Muzzle")
+			_hide_after_delay(hit_vfx, 1.2)
 
-	_apply_splash_hits_to_dancers(target_pos, 1.2)
+	if not _is_beyond_vfx_lod(target_pos):
+		_apply_splash_hits_to_dancers(target_pos, 1.2)
 
 
 func _place_hit_vfx(hit_vfx: Node3D, muzzle_pos: Vector3, target_pos: Vector3, impact_scale: Vector3) -> void:
@@ -2043,9 +2604,13 @@ func _spawn_balloon_projectile(throw_pos: Vector3, target_pos: Vector3, on_explo
 			on_exploded.call()
 		return
 	balloon.global_position = throw_pos
+	var is_far := _is_beyond_vfx_lod(throw_pos)
+	if balloon.has_method("set_low_detail_mode"):
+		balloon.set_low_detail_mode(is_far)
 	if balloon.has_method("launch_pooled"):
 		balloon.launch_pooled(target_pos, 0.0, 2.0, 2.5, 1.2, func(splash_pos: Vector3):
-			_apply_splash_hits_to_dancers(splash_pos, 2.2)
+			if not _is_beyond_vfx_lod(splash_pos):
+				_apply_splash_hits_to_dancers(splash_pos, 2.2)
 			if on_exploded.is_valid():
 				on_exploded.call()
 		)
@@ -2054,13 +2619,21 @@ func _spawn_balloon_projectile(throw_pos: Vector3, target_pos: Vector3, on_explo
 
 
 func _apply_splash_hits_to_dancers(splash_pos: Vector3, radius: float) -> void:
+	if _is_spawner_fully_culled():
+		return
 	var radius_sq := radius * radius
 	for v_idx in range(_vat_variants.size()):
 		var v: Dictionary = _vat_variants[v_idx]
 		if v.is_empty() or not v.get("active", false):
 			continue
 		var transforms: Array[Transform3D] = v["transforms"]
+		var view_culled: PackedByteArray = v.get("view_culled", PackedByteArray())
+		var pop_states: PackedByteArray = v.get("pop_states", PackedByteArray())
 		for i in range(transforms.size()):
+			if i < view_culled.size() and view_culled[i] != 0:
+				continue
+			if i < pop_states.size() and pop_states[i] == _POP_HIDDEN:
+				continue
 			var world_pos := (global_transform * transforms[i]).origin
 			var delta := world_pos - splash_pos
 			delta.y = 0.0
@@ -2077,8 +2650,9 @@ func _init_pools() -> void:
 	_pool_container.owner = null
 
 	_populate_pool(water_line_scene, water_line_pool_size, _water_line_pool)
-	_populate_pool(muzzle_vfx_scene, vfx_pool_size, _muzzle_vfx_pool)
-	_populate_pool(hit_vfx_scene, vfx_pool_size, _hit_vfx_pool)
+	if not gun_vfx_waterline_only:
+		_populate_pool(muzzle_vfx_scene, vfx_pool_size, _muzzle_vfx_pool)
+		_populate_pool(hit_vfx_scene, vfx_pool_size, _hit_vfx_pool)
 	_populate_pool(balloon_scene, balloon_pool_size, _balloon_pool)
 	_init_hand_balloon_pool()
 
@@ -2091,6 +2665,9 @@ func _init_hand_balloon_pool() -> void:
 		if not inst:
 			continue
 		inst.visible = false
+		var lowres_mesh := inst.get_node_or_null("Balloon_lowres") as Node3D
+		if lowres_mesh:
+			lowres_mesh.visible = false
 		if inst is RigidBody3D:
 			var rb := inst as RigidBody3D
 			rb.freeze = true
@@ -2321,8 +2898,11 @@ func _update_hit_reactions(delta: float) -> void:
 	var prop_mm: MultiMesh = _gun_prop_variant.get("mm") if _gun_prop_variant.get("active", false) else null
 	for v_idx in range(_vat_variants.size()):
 		var v: Dictionary = _vat_variants[v_idx]
-		if not v.is_empty():
-			_step_vat_hit_dict(v["hits"], v["mm"], step, prop_mm if v_idx == 3 else null)
+		if v.is_empty():
+			continue
+		var hits: Dictionary = v["hits"]
+		if not hits.is_empty():
+			_step_vat_hit_dict(hits, v["mm"], step, prop_mm if v_idx == 3 else null)
 
 
 func _rebuild_hitboxes() -> void:

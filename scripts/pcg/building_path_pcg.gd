@@ -80,10 +80,11 @@ const KNOWN_SCENE_WIDTHS: Dictionary = {
 class BatchTemplate:
 	var mesh: ArrayMesh
 	var shape: ConcavePolygonShape3D
-	var front_gates: Array[Dictionary] = [] # Array of { "node": Node3D, "transform": Transform3D }
+	var front_gates: Array[Dictionary] = [] # Array of { "scene": PackedScene, "transform": Transform3D }
 
 # Static cache for batched building templates (shared across all PCG paths)
 static var _batch_cache: Dictionary = {}
+static var _active_runtime_pcg_count: int = 0
 
 # Cache for calculated collision boundaries per scene resource path
 var _collision_bounds_cache: Dictionary = {}
@@ -110,6 +111,9 @@ var _collision_bounds_cache: Dictionary = {}
 		auto_update_on_curve_change = val
 		if Engine.is_editor_hint():
 			set_process(val)
+
+## Automatically generates buildings in the Godot Editor when the scene opens or reloads if none are present
+@export var auto_generate_in_editor: bool = true
 
 ## Click to make this path's Curve3D unique (prevents sharing curves when duplicating nodes)
 @export var make_curve_unique: bool = false:
@@ -603,6 +607,8 @@ func _ready() -> void:
 			var curr_mode: int = _get_container_render_mode(container)
 			if curr_mode != editor_render_mode and auto_update_on_curve_change:
 				generate()
+		elif auto_generate_in_editor and curve != null and curve.get_baked_length() > 1.0:
+			call_deferred("_auto_generate_if_needed")
 	else:
 		set_process(disable_near_camera_occluders and generate_occluders)
 		var needs_gen: bool = not _has_generated_buildings()
@@ -615,15 +621,30 @@ func _ready() -> void:
 		if needs_gen:
 			generate()
 
+func _auto_generate_if_needed() -> void:
+	if not Engine.is_editor_hint() or not auto_generate_in_editor:
+		return
+	if not is_inside_tree() or not is_node_ready():
+		return
+	if _has_generated_buildings():
+		return
+	if curve != null and curve.get_baked_length() > 1.0:
+		generate()
+
 func _enter_tree() -> void:
 	if Engine.is_editor_hint():
 		_ensure_curve_connected()
 		set_process(auto_update_on_curve_change)
 	else:
+		_active_runtime_pcg_count += 1
 		set_process(disable_near_camera_occluders and generate_occluders)
 
 func _exit_tree() -> void:
 	_disconnect_curve()
+	if not Engine.is_editor_hint():
+		_active_runtime_pcg_count = maxi(0, _active_runtime_pcg_count - 1)
+		if _active_runtime_pcg_count == 0:
+			clear_static_batch_cache()
 
 func _process(delta: float) -> void:
 	if Engine.is_editor_hint():
@@ -1022,15 +1043,23 @@ func _calculate_placement_distance(cursor_pos: float, bounds: Dictionary) -> flo
 	return cursor_pos + (col_width * 0.5)
 
 ## Clears cached building batch templates (shared across paths)
-func _clear_batch_cache() -> void:
+static func clear_static_batch_cache() -> void:
 	for key in _batch_cache:
 		var tmpl: BatchTemplate = _batch_cache[key]
 		if tmpl and tmpl.front_gates:
 			for entry in tmpl.front_gates:
 				if entry and entry.has("node") and is_instance_valid(entry["node"]):
-					(entry["node"] as Node3D).queue_free()
+					(entry["node"] as Node3D).free()
 	_batch_cache.clear()
+
+func _clear_batch_cache() -> void:
+	clear_static_batch_cache()
 	print("BuildingPathPCG: Batch template cache cleared.")
+
+static func _set_pack_owners_recursive(root_owner: Node, node: Node) -> void:
+	for child in node.get_children():
+		child.owner = root_owner
+		_set_pack_owners_recursive(root_owner, child)
 
 ## Gets or generates an optimized single-mesh template for a given building scene
 func _get_or_build_template(scene: PackedScene) -> BatchTemplate:
@@ -1071,10 +1100,16 @@ func _get_or_build_template(scene: PackedScene) -> BatchTemplate:
 				p = p.get_parent()
 			
 			var copy: Node3D = fg_root.duplicate() as Node3D
-			template.front_gates.append({
-				"node": copy,
-				"transform": gate_xform
-			})
+			if copy:
+				copy.owner = null
+				_set_pack_owners_recursive(copy, copy)
+				var packed := PackedScene.new()
+				if packed.pack(copy) == OK:
+					template.front_gates.append({
+						"scene": packed,
+						"transform": gate_xform
+					})
+				copy.free()
 	
 	# 2. Gather visible meshes (excluding preserved front gates; back gates are baked)
 	var material_buckets: Dictionary = {}
@@ -1304,9 +1339,13 @@ func _spawn_batched_building(container: Node3D, scene: PackedScene, d: float, rn
 	# 3. Preserved Front Gate(s)
 	if batch_preserve_front_gate and not template.front_gates.is_empty():
 		for entry in template.front_gates:
-			var gate_orig: Node3D = entry["node"] as Node3D
-			if is_instance_valid(gate_orig):
-				var gate_copy: Node3D = gate_orig.duplicate() as Node3D
+			var gate_copy: Node3D = null
+			var gate_scene: PackedScene = entry.get("scene") as PackedScene
+			if gate_scene:
+				gate_copy = gate_scene.instantiate() as Node3D
+			elif entry.has("node") and is_instance_valid(entry["node"]):
+				gate_copy = (entry["node"] as Node3D).duplicate() as Node3D
+			if gate_copy:
 				building_node.add_child(gate_copy)
 				gate_copy.transform = entry["transform"]
 				if persist_to_scene and Engine.is_editor_hint() and get_tree() and get_tree().edited_scene_root:
@@ -1472,9 +1511,13 @@ func _generate_whole_path_batch(container: Node3D, placements: Array[Dictionary]
 				gate_ctrl.owner = get_tree().edited_scene_root
 
 			for g_entry in template.front_gates:
-				var gate_orig: Node3D = g_entry["node"] as Node3D
-				if is_instance_valid(gate_orig):
-					var gate_copy: Node3D = gate_orig.duplicate() as Node3D
+				var gate_copy: Node3D = null
+				var gate_scene: PackedScene = g_entry.get("scene") as PackedScene
+				if gate_scene:
+					gate_copy = gate_scene.instantiate() as Node3D
+				elif g_entry.has("node") and is_instance_valid(g_entry["node"]):
+					gate_copy = (g_entry["node"] as Node3D).duplicate() as Node3D
+				if gate_copy:
 					gate_ctrl.add_child(gate_copy)
 					gate_copy.transform = g_entry["transform"]
 					if persist_to_scene and Engine.is_editor_hint() and get_tree() and get_tree().edited_scene_root:

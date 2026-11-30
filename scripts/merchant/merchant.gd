@@ -483,6 +483,10 @@ func open_shop_menu(player: CharacterBody3D) -> void:
 	if "nearby_merchant" in player and player.nearby_merchant == self:
 		player.nearby_merchant = null
 
+	var hud = get_tree().get_first_node_in_group("player_ui") as PlayerStatHUD if get_tree() else null
+	if hud and hud.interaction_point_hud and hud.interaction_point_hud.has_method("trigger_merchant_pop_out"):
+		hud.interaction_point_hud.trigger_merchant_pop_out(self)
+
 	if not shop_menu or not is_instance_valid(shop_menu):
 		if shop_menu_scene:
 			shop_menu = shop_menu_scene.instantiate() as MerchantShopMenu

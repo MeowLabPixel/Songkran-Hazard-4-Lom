@@ -61,11 +61,12 @@
 [ext_resource type="PackedScene" uid="uid://c8b4ywnbga16" path="res://scenes/Merchant/Water Merchant.tscn" id="61_cmsr0"]
 [ext_resource type="PackedScene" uid="uid://dqx5rd8tbyjoj" path="res://scenes/stree_lamp_set.tscn" id="61_j6tcx"]
 [ext_resource type="PackedScene" uid="uid://cigpiokhh8gih" path="res://map/sponser_table.tscn" id="61_xokfq"]
+[ext_resource type="PackedScene" uid="uid://bqpyn6ijefplo" path="res://scenes/Crowds/crowd_vat_dance.tscn" id="63_j6tcx"]
 [ext_resource type="PackedScene" uid="uid://dc3d3qx4enn2y" path="res://map/BTS_Train/bts_train.tscn" id="68_88rmw"]
 
 [sub_resource type="Sky" id="Sky_oei0o"]
 sky_material = ExtResource("1_n0qrx")
-radiance_size = 4
+radiance_size = 1
 
 [sub_resource type="Environment" id="Environment_yycy5"]
 background_mode = 2
@@ -76,15 +77,21 @@ ambient_light_energy = 0.5
 reflected_light_source = 2
 tonemap_mode = 2
 tonemap_exposure = 1.27
-ssr_enabled = true
 ssao_enabled = true
 ssao_radius = 2.0
 ssao_intensity = 0.8
 ssao_power = 1.97926
-glow_enabled = true
 glow_intensity = 0.15
 glow_strength = 0.5
 glow_bloom = 0.5
+fog_mode = 1
+fog_light_color = Color(1, 0.67058825, 0.81026834, 1)
+fog_sun_scatter = 1.0
+fog_density = 0.9
+fog_sky_affect = 0.0
+fog_height = 724.15
+fog_depth_begin = 80.0
+fog_depth_end = 181.0
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.001
 volumetric_fog_albedo = Color(0, 0, 0, 1)
@@ -1300,7 +1307,7 @@ corner_end_scene = ExtResource("3_bicv3")
 corner_end_scene_flipped = ExtResource("4_nf8aq")
 corner_start_scene = ExtResource("4_nf8aq")
 corner_start_scene_flipped = ExtResource("3_bicv3")
-seed_number = 31898
+seed_number = 89854
 building_pool = Array[PackedScene]([ExtResource("5_jmbjd"), ExtResource("6_nq1w1"), ExtResource("7_o8con"), ExtResource("8_4mwvu"), ExtResource("9_whti2"), ExtResource("10_v8vb3"), ExtResource("11_tqkdi"), ExtResource("12_22uwl"), ExtResource("13_fu65p"), ExtResource("14_v4rbs"), ExtResource("15_r4ra8"), ExtResource("16_506kj"), ExtResource("17_b825f"), ExtResource("18_nifyi"), ExtResource("19_tao6p"), ExtResource("20_hv2p7"), ExtResource("21_0q3yb"), ExtResource("22_ni4er"), ExtResource("23_eukkb"), ExtResource("24_qkkj6")])
 occlude_party_walls = true
 occluder_wall_inset = 0.1
@@ -1542,7 +1549,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_lcxhd")
 shape = SubResource("ConvexPolygonShape3D_lcxhd")
 
 [node name="SOI_Ground3" type="MeshInstance3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=597429673]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 232.312, -0.218, 328.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 252.02287, -0.218, 328.55)
 layers = 1025
 mesh = SubResource("BoxMesh_jgdcg")
 surface_material_override/0 = SubResource("StandardMaterial3D_lcxhd")
@@ -1564,7 +1571,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_lcxhd")
 shape = SubResource("ConvexPolygonShape3D_lcxhd")
 
 [node name="SOI_Ground4" type="MeshInstance3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=903890460]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -232.68799, -0.218, 328.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -254.088, -0.218, 328.55)
 layers = 1025
 mesh = SubResource("BoxMesh_jgdcg")
 surface_material_override/0 = SubResource("StandardMaterial3D_lcxhd")
@@ -1703,11 +1710,10 @@ cast_shadow = 0
 mesh = SubResource("ArrayMesh_q4nha")
 
 [node name="player" parent="." unique_id=324464419 instance=ExtResource("22_ijlb5")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.9474106, 0.23801386, 162.88533)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.947, 0.015, 162.885)
 
 [node name="Anchalee" parent="." unique_id=1099023628 instance=ExtResource("23_hmjr1")]
-process_mode = 4
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.88099, 0.3008593, 163.25517)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.88099, 0.00085929036, 163.25517)
 
 [node name="Merchant" parent="." unique_id=1212309751 instance=ExtResource("61_cmsr0")]
 transform = Transform3D(0.3364648, 0, -1.2557036, 0, 1.3, 0, 1.2557036, 0, 0.3364648, -28.4, 0.1, 59)
@@ -1735,19 +1741,19 @@ transform = Transform3D(-0.25881916, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, -0.25
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 8.813556, 0, 109.992905)
 
 [node name="MMeleeZom8" parent="." unique_id=869163381 instance=ExtResource("27_pp43t")]
-transform = Transform3D(-0.86602545, 0, 0.4999999, 0, 1, 0, -0.4999999, 0, -0.86602545, -8.886444, 0.041573092, 113.992905)
+transform = Transform3D(-0.86602545, 0, 0.4999999, 0, 1, 0, -0.4999999, 0, -0.86602545, -8.886444, -0.008324578, 113.992905)
 
 [node name="MMeleeZom3" parent="." unique_id=1767638268 instance=ExtResource("27_pp43t")]
-transform = Transform3D(1.3113416e-07, 0, -1, 0, 1, 0, 1, 0, 1.3113416e-07, -22.186443, 0, 70.99291)
+transform = Transform3D(1.3113416e-07, 0, -1, 0, 1, 0, 1, 0, 1.3113416e-07, -22.186443, 0.1, 70.99291)
 
 [node name="FMeleeZom2" parent="." unique_id=1769115308 instance=ExtResource("26_tvj87")]
-transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -15.469024, 0.15111184, 80.73208)
+transform = Transform3D(0.5000001, 0, -0.8660254, 0, 1, 0, 0.8660254, 0, 0.5000001, -1.4690237, 0.15111184, 84.432076)
 
 [node name="FMeleeZom3" parent="." unique_id=606659339 instance=ExtResource("26_tvj87")]
 transform = Transform3D(1.3113416e-07, 0, -1, 0, 1, 0, 1, 0, 1.3113416e-07, 2.0739985, 0, 53.411995)
 
 [node name="FMeleeZom5" parent="." unique_id=1449101424 instance=ExtResource("26_tvj87")]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 2.973999, 0, 117.312)
+transform = Transform3D(0.79863554, 0, 0.601815, 0, 1, 0, -0.601815, 0, 0.79863554, 3.973999, 0, 117.312)
 
 [node name="FMeleeZom7" parent="." unique_id=1259387202 instance=ExtResource("26_tvj87")]
 transform = Transform3D(0.9659258, 0, -0.25881904, 0, 1, 0, 0.25881904, 0, 0.9659258, -9.926001, 0, 115.01199)
@@ -1756,20 +1762,18 @@ transform = Transform3D(0.9659258, 0, -0.25881904, 0, 1, 0, 0.25881904, 0, 0.965
 transform = Transform3D(-0.7071067, 0, -0.7071068, 0, 1, 0, 0.7071068, 0, -0.7071067, -10.026001, -5.9604645e-08, 114.21199)
 
 [node name="FMeleeZom6" parent="." unique_id=519414675 instance=ExtResource("26_tvj87")]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -6.1260014, 0.28265208, 149.312)
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -6.1260014, -0.017347932, 149.312)
 
 [node name="MMeleeZom2" parent="." unique_id=1831745067 instance=ExtResource("27_pp43t")]
-transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -12.426001, 0.15111184, 83.411995)
+transform = Transform3D(0.25881925, 0, -0.96592575, 0, 1, 0, 0.96592575, 0, 0.25881925, -1.2260005, 0.15111184, 89.411995)
 
 [node name="MMeleeZom7" parent="." unique_id=95826406 instance=ExtResource("27_pp43t")]
-transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -4.4690228, 0.2964821, 149.03207)
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -4.4690228, -0.0035179257, 149.03207)
 
 [node name="FMeleeZom4" parent="." unique_id=86396969 instance=ExtResource("26_tvj87")]
-process_mode = 4
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, -30.112999, 0.1, 68.29399)
 
 [node name="MMeleeZom4" parent="." unique_id=314765760 instance=ExtResource("27_pp43t")]
-process_mode = 4
 transform = Transform3D(0.9659258, 0, -0.25881904, 0, 1, 0, 0.25881904, 0, 0.9659258, -30.45514, 0.1, 73.314415)
 
 [node name="EnemySpawner" type="Node3D" parent="." unique_id=1812457875]
@@ -1826,6 +1830,53 @@ visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 41.7)
 
 [node name="Stree Lamp Set" parent="Street Lamp Folder" unique_id=850688646 instance=ExtResource("61_j6tcx")]
+
+[node name="CrowdVat" parent="." unique_id=1427631218 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, 93.4)
+spawn_area_size = Vector3(10, 1, 35)
+total_crowd_count = 250
+
+[node name="CrowdVat2" parent="." unique_id=1927754208 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6000004, 0, 129)
+spawn_area_size = Vector3(10, 1, 21)
+total_crowd_count = 200
+
+[node name="CrowdVat3" parent="." unique_id=1355636132 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2000003, 0, 2)
+spawn_area_size = Vector3(10, 1, 100)
+total_crowd_count = 500
+custom_seed = 12346
+
+[node name="CrowdVat4" parent="." unique_id=2012490278 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.6000004, 0, 2)
+spawn_area_size = Vector3(10, 1, 100)
+total_crowd_count = 500
+custom_seed = 12344
+
+[node name="CrowdVat5" parent="." unique_id=1071189842 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 58.899998, 0, 158.8)
+spawn_area_size = Vector3(20, 1, 100)
+total_crowd_count = 600
+
+[node name="CrowdVat6" parent="." unique_id=921314465 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 60.2, 0, 193.2)
+spawn_area_size = Vector3(20, 1, 100)
+total_crowd_count = 600
+
+[node name="CrowdVat7" parent="." unique_id=879626637 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -60.5, 0, 193.2)
+spawn_area_size = Vector3(20, 1, 100)
+total_crowd_count = 600
+
+[node name="CrowdVat8" parent="." unique_id=962931014 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -60.2, 0, 158.2)
+spawn_area_size = Vector3(20, 1, 100)
+total_crowd_count = 600
+
+[node name="CrowdVat9" parent="." unique_id=682945420 instance=ExtResource("63_j6tcx")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09999923, 0, 219.2)
+spawn_area_size = Vector3(20, 1, 100)
+total_crowd_count = 600
 
 [editable path="NavigationRegion3D/Props/UnmbrellarColor_Folder/UmbrellarColor18"]
 [editable path="NavigationRegion3D/Props/UnmbrellarColor_Folder2/UmbrellarColor18"]

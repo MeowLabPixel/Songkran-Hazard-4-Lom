@@ -37,6 +37,7 @@ class_name WaterBalloon
 @export var extra_splash_particles: Array[GPUParticles3D] = []
 @export var throw_vfx_root: Node3D
 @export var tick_flashes_particles: GPUParticles3D
+@export var lowres_balloon_mesh: Node3D
 
 var _start: Vector3
 var _target: Vector3
@@ -72,6 +73,7 @@ var _default_collision_layer: int = 1
 var _default_collision_mask: int = 1
 var _collision_cached: bool = false
 var is_pooled: bool = false
+var _low_detail_mode: bool = false
 var on_splash_callback: Callable = Callable()
 
 func _exit_tree() -> void:
@@ -79,6 +81,11 @@ func _exit_tree() -> void:
 	_balloon_visual_meshes.clear()
 	_flash_overlay_mat = null
 	_balloon_mesh = null
+	lowres_balloon_mesh = null
+
+
+func set_low_detail_mode(enabled: bool) -> void:
+	_low_detail_mode = enabled
 
 
 func _ready() -> void:
@@ -97,6 +104,8 @@ func _ready() -> void:
 
 func launch(target: Vector3, damage: float, radius: float,
 		arc_height: float = 3.0, travel_time: float = 1.2, thrower: Node = null) -> void:
+	if not is_pooled:
+		_low_detail_mode = false
 	_resolve_vfx_nodes()
 	_splash_serial += 1
 	_start          = global_position
@@ -391,6 +400,9 @@ func _resolve_vfx_nodes() -> void:
 	if not is_instance_valid(tick_flashes_particles):
 		tick_flashes_particles = get_node_or_null("Tick_Flashes") as GPUParticles3D
 
+	if not is_instance_valid(lowres_balloon_mesh):
+		lowres_balloon_mesh = get_node_or_null("Balloon_lowres") as Node3D
+
 func _get_balloon_mesh() -> Node3D:
 	if not is_instance_valid(_balloon_mesh):
 		_balloon_mesh = get_node_or_null("Balloon") as Node3D
@@ -411,11 +423,16 @@ func _get_balloon_mesh() -> Node3D:
 	return _balloon_mesh
 
 func _set_balloon_mesh_visible(is_vis: bool) -> void:
-	var mesh := _get_balloon_mesh()
-	if mesh:
-		mesh.visible = is_vis
+	var hi_mesh := _get_balloon_mesh()
+	var use_lowres := _low_detail_mode and is_instance_valid(lowres_balloon_mesh)
+	if hi_mesh:
+		hi_mesh.visible = is_vis and not use_lowres
+	if is_instance_valid(lowres_balloon_mesh):
+		lowres_balloon_mesh.visible = is_vis and use_lowres
 
 func _trigger_bounce_squash(world_normal: Vector3, impact_speed: float) -> void:
+	if _low_detail_mode:
+		return
 	var mesh := _get_balloon_mesh()
 	if not mesh or bounce_squash_strength <= 0.0:
 		return
@@ -433,6 +450,8 @@ func _trigger_bounce_squash(world_normal: Vector3, impact_speed: float) -> void:
 	_apply_balloon_visuals()
 
 func _update_fuze_pop(delta: float) -> void:
+	if _low_detail_mode:
+		return
 	var safe_final_pop := maxf(final_pop_scale, 1.0)
 	var safe_pre_swell := maxf(max_pre_swell_scale, 1.0)
 	var safe_accel := maxf(tick_accel_power, 1.0)
@@ -472,6 +491,8 @@ func _update_fuze_pop(delta: float) -> void:
 	_tick_scale = lerpf(_tick_scale, _tick_baseline_scale, minf(1.0, safe_recovery * delta))
 
 func _update_balloon_visuals(delta: float) -> void:
+	if _low_detail_mode:
+		return
 	_squash_scale = _squash_scale.lerp(Vector3.ONE, minf(1.0, bounce_squash_recovery * delta))
 	_shake_amount = lerpf(_shake_amount, 0.0, minf(1.0, tick_shake_decay * delta))
 	_flash_alpha = lerpf(_flash_alpha, 0.0, minf(1.0, tick_flash_decay * delta))
@@ -490,7 +511,10 @@ func _apply_balloon_visuals() -> void:
 		else:
 			mesh.position = _balloon_base_position
 
-	if Engine.is_editor_hint():
+	if Engine.is_editor_hint() or _low_detail_mode:
+		for gi in _balloon_visual_meshes:
+			if is_instance_valid(gi) and gi.material_overlay != null:
+				gi.material_overlay = null
 		return
 
 	if _flash_alpha > 0.005:
@@ -516,18 +540,20 @@ func _get_trail_nodes() -> Array[GPUParticles3D]:
 	var nodes: Array[GPUParticles3D] = []
 	if is_instance_valid(trail_particles):
 		nodes.append(trail_particles)
-	for p in extra_trail_particles:
-		if is_instance_valid(p) and not nodes.has(p):
-			nodes.append(p)
+	if not _low_detail_mode:
+		for p in extra_trail_particles:
+			if is_instance_valid(p) and not nodes.has(p):
+				nodes.append(p)
 	return nodes
 
 func _get_splash_nodes() -> Array[GPUParticles3D]:
 	var nodes: Array[GPUParticles3D] = []
 	if is_instance_valid(splash_particles):
 		nodes.append(splash_particles)
-	for p in extra_splash_particles:
-		if is_instance_valid(p) and not nodes.has(p):
-			nodes.append(p)
+	if not _low_detail_mode:
+		for p in extra_splash_particles:
+			if is_instance_valid(p) and not nodes.has(p):
+				nodes.append(p)
 	return nodes
 
 func _start_trail_particles() -> void:
@@ -552,6 +578,8 @@ func _stop_all_particles() -> void:
 		tick_flashes_particles.amount_ratio = 0.0
 
 func _start_tick_flashes() -> void:
+	if _low_detail_mode:
+		return
 	if is_instance_valid(tick_flashes_particles):
 		tick_flashes_particles.amount_ratio = 0.0
 		tick_flashes_particles.restart()
@@ -575,7 +603,7 @@ func _sync_trail_to_tip(move_dir: Vector3 = Vector3.ZERO) -> void:
 			p.look_at(tip_pos + backward, up_vec)
 
 func _trigger_throw_vfx(spawn_pos: Vector3) -> void:
-	if not is_instance_valid(throw_vfx_root):
+	if _low_detail_mode or not is_instance_valid(throw_vfx_root):
 		return
 	throw_vfx_root.top_level = true
 	throw_vfx_root.global_transform = Transform3D(Basis.IDENTITY, spawn_pos)

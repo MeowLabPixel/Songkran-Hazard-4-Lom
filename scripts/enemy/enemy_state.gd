@@ -87,6 +87,20 @@ func _play_anim(anim_name: String, sub_machine: String = "") -> void:
 		return
 	ap.play(anim_name)
 
+func _flush_hit_to_idle_if_needed(tree: AnimationTree, root_playback: AnimationNodeStateMachinePlayback) -> void:
+	var cur_root := String(root_playback.get_current_node())
+	var fading_from := String(root_playback.get_fading_from_node())
+	var is_exiting_hit := (fading_from == "hit")
+	if not is_exiting_hit and cur_root == "hit":
+		var hit_pb := tree.get("parameters/hit/playback") as AnimationNodeStateMachinePlayback
+		if hit_pb:
+			var cur_hit := String(hit_pb.get_current_node())
+			if cur_hit == "End" or cur_hit == "":
+				is_exiting_hit = true
+	if is_exiting_hit and enemy and enemy.anim_set:
+		root_playback.start(enemy.anim_set.idle)
+		tree.advance(0.0)
+
 func _force_anim(anim_name: String, sub_machine: String = "", custom_speed: float = 1.0) -> void:
 	_force_anim_ext(anim_name, sub_machine, custom_speed, false)
 
@@ -105,6 +119,8 @@ func _force_anim_ext(anim_name: String, sub_machine: String = "", custom_speed: 
 		if root_playback:
 			if sub_machine != "":
 				var folders = sub_machine.split("/")
+				if folders[0] == "hit":
+					_flush_hit_to_idle_if_needed(tree, root_playback)
 				if start_instant:
 					root_playback.start(folders[0])
 				else:

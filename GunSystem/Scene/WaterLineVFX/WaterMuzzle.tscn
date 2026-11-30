@@ -131,6 +131,8 @@ scale_curve = SubResource("CurveTexture_5njuh")
 [sub_resource type="SphereMesh" id="SphereMesh_ahxst"]
 radius = 0.06
 height = 0.188
+radial_segments = 7
+rings = 4
 
 [sub_resource type="Curve" id="Curve_b4c6n"]
 
@@ -177,10 +179,12 @@ scale_curve = SubResource("CurveTexture_4kggc")
 [sub_resource type="SphereMesh" id="SphereMesh_7rinx"]
 radius = 0.029
 height = 0.044
+radial_segments = 7
+rings = 4
 
 [sub_resource type="Shader" id="Shader_8srmi"]
 code = "shader_type spatial;
-render_mode unshaded;
+render_mode unshaded, cull_disabled;
 
 group_uniforms Color;
 uniform vec3 primary_color : source_color = vec3(1.0);
@@ -457,7 +461,7 @@ cast_shadow = 0
 mesh = SubResource("SphereMesh_iqpej")
 
 [node name="BeamFlare4" type="MeshInstance3D" parent="Node3D" unique_id=564240813]
-transform = Transform3D(-5.114229e-08, -6.097739e-08, -2.86, -1.17, -6.0977385e-08, 1.250145e-07, -5.1142326e-08, 1.395, -1.2501457e-07, 3.3398062e-16, -0.016737113, -3.4065835)
+transform = Transform3D(-5.1142283e-08, -6.097739e-08, -2.86, -1.17, -6.0977385e-08, 1.2501448e-07, -5.1142326e-08, 1.395, -1.2501457e-07, 3.3398062e-16, -0.016737113, -3.4065835)
 layers = 9
 sorting_offset = 1.0
 material_override = SubResource("ShaderMaterial_ahxst")

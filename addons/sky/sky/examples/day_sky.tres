@@ -22,6 +22,7 @@ curve = SubResource("Curve_eapw0")
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_4c2cr"]
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_lkl1w"]
+generate_mipmaps = false
 noise = SubResource("FastNoiseLite_4c2cr")
 seamless = true
 
@@ -29,8 +30,12 @@ seamless = true
 fractal_octaves = 10
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_or465"]
+width = 1024
+height = 1024
+generate_mipmaps = false
 noise = SubResource("FastNoiseLite_rs0k1")
 seamless = true
+in_3d_space = true
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_nsbgi"]
 noise_type = 3
@@ -44,13 +49,13 @@ shader = ExtResource("1_i5n5i")
 shader_parameter/cloud_shape_sampler = SubResource("NoiseTexture2D_or465")
 shader_parameter/cloud_noise_sampler = SubResource("NoiseTexture2D_lkl1w")
 shader_parameter/cloud_curves = SubResource("CurveTexture_pcewo")
-shader_parameter/clouds_samples = 32
-shader_parameter/shadow_sample = 4
+shader_parameter/clouds_samples = 24
+shader_parameter/shadow_sample = 1
 shader_parameter/clouds_density = 0.5000000074506
 shader_parameter/clouds_scale = 1.10000000894072
-shader_parameter/clouds_smoothness = 0.03
+shader_parameter/clouds_smoothness = 0.02999999932944
 shader_parameter/clouds_light_color = Color(1, 1, 1, 1)
-shader_parameter/clouds_shadow_intensity = 1.10000001639132
+shader_parameter/clouds_shadow_intensity = 1.0
 shader_parameter/high_clouds_sampler = SubResource("NoiseTexture2D_27faw")
 shader_parameter/high_clouds_density = 0.2500000037253
 shader_parameter/top_color = Color(0, 0.36862755, 1, 1)

@@ -62,6 +62,10 @@ func _ready() -> void:
 	_bob_offset = randf() * TAU
 	_apply_mesh()
 
+func _exit_tree() -> void:
+	if _pool.has(self):
+		_pool.erase(self)
+
 func _physics_process(delta: float) -> void:
 	_lifetime_timer += delta
 	if _lifetime_timer >= lifetime:
@@ -262,6 +266,13 @@ static func clear_pool() -> void:
 		if is_instance_valid(item):
 			item.queue_free()
 	_pool.clear()
+
+static func clear_static_caches() -> void:
+	clear_pool()
+	_cached_meshes.clear()
+	_cached_materials.clear()
+	_cached_ray_materials.clear()
+	_cached_ray_mesh = null
 
 ## Static helper: spawn a pickup at a world position and add it to a parent.
 ## Usage: ItemPickup.instantiate_drop(get_tree().current_scene, position, "coin", 1)

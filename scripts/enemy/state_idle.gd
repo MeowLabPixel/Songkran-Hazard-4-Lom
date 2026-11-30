@@ -13,8 +13,7 @@ func enter() -> void:
 	combat_initiated = _is_any_other_zombie_in_combat()
 	_idle_timer = 0.0
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	_play_anim(enemy.anim_set.idle)
 	if enemy and enemy.get("show_debug_label") == true:
 		print("[StateIdle] Entered Idle.")

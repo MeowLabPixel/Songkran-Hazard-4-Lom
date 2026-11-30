@@ -11,8 +11,7 @@ func enter() -> void:
 	_timer = 0.0
 	_travelled_to_getup_end = false
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		enemy.reset_getup_conditions()
 	print("[StateGetUp] Getting up. Zone: %s" % stun_type)
 	var anim = enemy.anim_set.get_up_anim(stun_type)

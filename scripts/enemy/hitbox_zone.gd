@@ -22,6 +22,12 @@ var _merchant: Merchant = null
 var _attachment: BoneAttachment3D = null
 var _target_entity: Node = null
 var _area: Area3D = null
+var _attachment_lookup_attempted: bool = false
+var _sync_interval: int = 1
+var _sync_tick_counter: int = 0
+var _last_synced_origin: Vector3 = Vector3(INF, INF, INF)
+var _last_synced_z: Vector3 = Vector3.ZERO
+var _last_synced_y: Vector3 = Vector3.ZERO
 
 func get_target() -> Node:
 	if _enemy: return _enemy
@@ -139,6 +145,8 @@ func _ready() -> void:
 	var is_standard_entity = (_enemy != null or _anchalee != null or _merchant != null)
 	if _enemy:
 		area.add_to_group("enemy")
+		if _enemy.has_method("register_hitbox_zone"):
+			_enemy.register_hitbox_zone(self)
 	elif _anchalee:
 		area.add_to_group("anchalee_hitbox")
 	elif _merchant:
@@ -148,7 +156,12 @@ func _ready() -> void:
 		area.monitoring = false
 		if not Engine.is_editor_hint():
 			set_physics_process(false)
-		
+
+	_attachment_lookup_attempted = true
+	_sync_tick_counter = randi() % 8
+	if is_standard_entity:
+		area.top_level = true
+
 	# Reparent to BoneAttachment3D at runtime to eliminate one-frame lag only for standard enemies/Anchalee/Merchant (never reparent crowd members)
 	if not Engine.is_editor_hint() and _attachment and area.get_parent() != _attachment and is_standard_entity:
 		_reparent_to_attachment.call_deferred(area, _attachment)
@@ -156,7 +169,20 @@ func _ready() -> void:
 	if not Engine.is_editor_hint() and not get_target() and is_standard_entity:
 		push_warning("[HitboxZone] No EnemyBase, AnchaleeBase, Merchant, or target with take_hit found above zone '%s'" % zone_name)
 
+func set_lod_sync(enabled: bool, interval: int = 1) -> void:
+	_sync_interval = maxi(interval, 1)
+	if enabled:
+		var was_disabled := not is_physics_processing()
+		set_physics_process(true)
+		if was_disabled:
+			sync_now()
+	else:
+		if is_physics_processing():
+			sync_now()
+		set_physics_process(false)
+
 func sync_now() -> void:
+	_last_synced_origin = Vector3(INF, INF, INF)
 	var area := _area if is_instance_valid(_area) else (get_parent() as Area3D)
 	_sanitize_scale(area)
 
@@ -195,14 +221,6 @@ func _resolve_attachment_if_needed() -> void:
 		if not _attachment:
 			_attachment = skeleton.find_child(attach_name, true, false)
 
-func _notification(what: int) -> void:
-	if Engine.is_editor_hint():
-		return
-	if is_instance_valid(_enemy) or is_instance_valid(_anchalee) or is_instance_valid(_merchant):
-		if what == Node3D.NOTIFICATION_LOCAL_TRANSFORM_CHANGED or what == Node3D.NOTIFICATION_TRANSFORM_CHANGED:
-			var area := _area if is_instance_valid(_area) else (get_parent() as Area3D)
-			_sanitize_scale(area)
-
 func _process(_delta: float) -> void:
 	if not Engine.is_editor_hint():
 		set_process(false)
@@ -216,24 +234,33 @@ func _physics_process(_delta: float) -> void:
 	if not (is_instance_valid(_enemy) or is_instance_valid(_anchalee) or is_instance_valid(_merchant)):
 		set_physics_process(false)
 		return
+	if _sync_interval > 1:
+		_sync_tick_counter += 1
+		if (_sync_tick_counter % _sync_interval) != 0:
+			return
 	var area := _area if is_instance_valid(_area) else (get_parent() as Area3D)
 	_sanitize_scale(area)
 
 func _sanitize_scale(area: Area3D) -> void:
 	if not area or not area.is_inside_tree():
 		return
-	if not is_instance_valid(_attachment):
+	if not _attachment_lookup_attempted and not is_instance_valid(_attachment):
+		_attachment_lookup_attempted = true
 		_resolve_attachment_if_needed()
-	area.top_level = true
+	if not area.top_level:
+		area.top_level = true
 	var source: Node3D = _attachment if is_instance_valid(_attachment) else (area.get_parent() as Node3D)
-	if source:
-		var t := source.global_transform
-		t.basis = t.basis.orthonormalized()
-		area.global_transform = t
-	else:
-		var t := area.global_transform
-		t.basis = t.basis.orthonormalized()
-		area.global_transform = t
+	var t: Transform3D = source.global_transform if source else area.global_transform
+	t.basis = t.basis.orthonormalized()
+	if _last_synced_origin.x != INF:
+		if t.origin.distance_squared_to(_last_synced_origin) < 0.000004 \
+				and t.basis.z.dot(_last_synced_z) > 0.9999 \
+				and t.basis.y.dot(_last_synced_y) > 0.9999:
+			return
+	_last_synced_origin = t.origin
+	_last_synced_z = t.basis.z
+	_last_synced_y = t.basis.y
+	area.global_transform = t
 
 func _on_body_entered(body: Node3D) -> void:
 	if not (body.is_in_group("player_projectile") or body.is_in_group("bullet") or body.is_in_group("player_attack")):

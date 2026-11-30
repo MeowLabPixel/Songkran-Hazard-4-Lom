@@ -17,7 +17,7 @@ shader_parameter/secondary_color = Color(0.5845778, 0.8850181, 0.97916895, 0.376
 shader_parameter/tertiary_color = Color(0.30401206, 0.6512851, 0.8747005, 1)
 shader_parameter/emission = 1.42999996803664
 shader_parameter/is_tertiary = true
-shader_parameter/open_amount = 1.0
+shader_parameter/open_amount = 0.6999999843536
 shader_parameter/speed_scale = 1.0
 shader_parameter/edge_softness = 0.0
 
@@ -40,7 +40,7 @@ shader_parameter/secondary_color = Color(0.21176471, 0.6862745, 0.8117647, 0.376
 shader_parameter/tertiary_color = Color(0.63875264, 0.75818527, 1, 1)
 shader_parameter/emission = 3.0
 shader_parameter/is_tertiary = false
-shader_parameter/open_amount = 1.0
+shader_parameter/open_amount = 0.6999999843536
 shader_parameter/speed_scale = 1.0
 shader_parameter/edge_softness = 0.5
 
@@ -63,8 +63,8 @@ shader_parameter/secondary_color = Color(0.5845778, 0.8850181, 0.97916895, 0.376
 shader_parameter/tertiary_color = Color(0.30401206, 0.6512851, 0.8747005, 1)
 shader_parameter/emission = 2.49999994412
 shader_parameter/is_tertiary = true
-shader_parameter/open_amount = 1.0
-shader_parameter/speed_scale = 1.0
+shader_parameter/open_amount = 0.6999999843536
+shader_parameter/speed_scale = 0.999999977648
 shader_parameter/edge_softness = 0.999999977648
 
 [sub_resource type="SphereMesh" id="SphereMesh_iqpej"]
@@ -76,14 +76,14 @@ height = 3.91
 render_priority = 0
 shader = ExtResource("1_65hu2")
 shader_parameter/noise_texture = SubResource("NoiseTexture2D_ahxst")
-shader_parameter/noise_twist = 3.0
-shader_parameter/scroll_speed = Vector2(0, 2)
+shader_parameter/noise_twist = 0.0
+shader_parameter/scroll_speed = Vector2(0, 1)
 shader_parameter/beam_length = 4.0
 shader_parameter/secondary_color = Color(1, 1, 1, 0.3764706)
 shader_parameter/tertiary_color = Color(1, 1, 1, 1)
 shader_parameter/emission = 0.36999999172976
 shader_parameter/is_tertiary = true
-shader_parameter/open_amount = 0.999999977648
+shader_parameter/open_amount = 1.0
 shader_parameter/speed_scale = 0.999999977648
 shader_parameter/edge_softness = 0.4499999899416
 
@@ -131,6 +131,8 @@ scale_curve = SubResource("CurveTexture_5njuh")
 [sub_resource type="SphereMesh" id="SphereMesh_ahxst"]
 radius = 0.06
 height = 0.188
+radial_segments = 8
+rings = 8
 
 [sub_resource type="Curve" id="Curve_b4c6n"]
 
@@ -177,10 +179,12 @@ scale_curve = SubResource("CurveTexture_4kggc")
 [sub_resource type="SphereMesh" id="SphereMesh_7rinx"]
 radius = 0.029
 height = 0.044
+radial_segments = 8
+rings = 8
 
 [sub_resource type="Shader" id="Shader_8srmi"]
 code = "shader_type spatial;
-render_mode unshaded;
+render_mode unshaded, cull_disabled;
 
 group_uniforms Color;
 uniform vec3 primary_color : source_color = vec3(1.0);
@@ -348,10 +352,10 @@ tracks/2/path = NodePath("Node3D/BeamFlare4:scale")
 tracks/2/interp = 1
 tracks/2/loop_wrap = true
 tracks/2/keys = {
-"times": PackedFloat32Array(0, 0.01, 0.03),
+"times": PackedFloat32Array(0, 0.01, 0.095097594),
 "transitions": PackedFloat32Array(1, 1, 1),
 "update": 0,
-"values": [Vector3(1.17, 1.395, 2.86), Vector3(3.75, 2.263, 5.25), Vector3(0, 0, 0)]
+"values": [Vector3(1.17, 1.395, 2.86), Vector3(3, 1.811, 4.2), Vector3(0, 0, 0)]
 }
 tracks/3/type = "value"
 tracks/3/imported = false
@@ -360,10 +364,10 @@ tracks/3/path = NodePath("Node3D/BeamFlare4:position")
 tracks/3/interp = 1
 tracks/3/loop_wrap = true
 tracks/3/keys = {
-"times": PackedFloat32Array(0.01, 0.03),
+"times": PackedFloat32Array(0.01, 0.095097594),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(0, -0.017, -3.992), Vector3(0, 0, 0.21)]
+"values": [Vector3(0, -0.017, -3.302), Vector3(0, -0.017, 0.198)]
 }
 tracks/4/type = "value"
 tracks/4/imported = false
@@ -464,7 +468,7 @@ cast_shadow = 0
 mesh = SubResource("CylinderMesh_y5iuy")
 
 [node name="BeamFlare3" type="MeshInstance3D" parent="Node3D" unique_id=2081037221]
-transform = Transform3D(1.0000001, 0, 0, 0, -4.371139e-08, -1.0000001, 0, 1, -4.3711392e-08, 1.0440134e-16, 1.0375649e-14, -1.752291)
+transform = Transform3D(1.0000001, 2.646978e-23, 7.888609e-31, 0, -4.3711395e-08, -1.0000001, 0, 1, -4.3711395e-08, 1.1520616e-16, 1.0836657e-14, -1.8301481)
 layers = 9
 sorting_offset = 1.0
 material_override = SubResource("ShaderMaterial_y5iuy")

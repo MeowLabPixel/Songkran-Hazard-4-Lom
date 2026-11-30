@@ -12,8 +12,7 @@ func enter() -> void:
 	_has_started_playing = false
 	print("[StateStun] Stun! Zone: %s" % hit_zone)
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	var anim: String = enemy.anim_set.hit_reaction(hit_zone)
 	_current_stun_anim = anim
 	_force_anim_instant(anim, "hit/hit_stun")

@@ -32,6 +32,9 @@ extends EnemyState
 
 static var sprinting_enemies: Array = []
 
+static func clear_sprinting_enemies() -> void:
+	sprinting_enemies.clear()
+
 var is_sprinting: bool = false
 var _sprint_timer: float = 0.0
 var _sprint_duration: float = 0.0
@@ -64,6 +67,16 @@ var _my_circling_dir: float = 1.0
 @export_group("Attack Token Settings")
 @export var attack_prep_range: float = 4.0
 @export var token_max_hold_time: float = 5
+
+@export_group("Unseen Angle Fairness")
+@export var behind_player_front_arc: float = 140.0
+@export var behind_player_attack_range_multiplier: float = 0.5
+@export var behind_player_prep_range_multiplier: float = 0.5
+@export var front_grab_chance: float = 0.25
+@export var rear_grab_chance: float = 0.70
+@export var sprint_cancel_range: float = 5.5
+@export var rear_sprint_cancel_range: float = 7.5
+@export var rear_audio_warning_cooldown: float = 2.5
 
 @export_group("Circling / Pacing")
 @export var circling_radius: float = 2.5
@@ -162,6 +175,7 @@ func enter() -> void:
 func exit() -> void:
 	_getup_block_timer = 0.0
 	_is_fleeing_grab = false
+	_stun_recovery_timer = 0.0
 	_attack_recovery_timer = 0.0
 	if enemy:
 		enemy.attack_blocked = false
@@ -199,9 +213,7 @@ func physics_update(_delta: float) -> void:
 				_last_steer_side = 1.0 if randf() < 0.5 else -1.0
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		else:
-			enemy.velocity = Vector3.ZERO
-			enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		_play_anim(enemy.anim_set.idle)
 		return
 
@@ -242,8 +254,7 @@ func physics_update(_delta: float) -> void:
 					enemy.remove_meta("getup_duration")
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		return
 		
 	if _stun_recovery_timer > 0.0:
@@ -255,8 +266,7 @@ func physics_update(_delta: float) -> void:
 				enemy.attack_blocked = false
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		return
 
 	if _attack_recovery_timer > 0.0:
@@ -286,8 +296,7 @@ func physics_update(_delta: float) -> void:
 			_is_fleeing = false
 			if nav_agent and nav_agent.avoidance_enabled:
 				nav_agent.set_velocity(Vector3.ZERO)
-			enemy.velocity = Vector3.ZERO
-			enemy.move_and_slide()
+			enemy.set_horizontal_velocity(Vector3.ZERO)
 			if _is_ready_for_walk_back():
 				_play_anim(enemy.anim_set.idle)
 			return
@@ -301,8 +310,7 @@ func physics_update(_delta: float) -> void:
 		_play_anim(enemy.anim_set.idle)
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		return
 
 	var player_pos: Vector3 = player.global_position if player else enemy.global_position
@@ -343,10 +351,15 @@ func physics_update(_delta: float) -> void:
 	to_target.y = 0.0
 	var flat_dist: float = to_target.length()
 
-	if is_sprinting and (dist_to_player <= attack_prep_range or _has_token):
+	var is_behind_player: bool = enemy.is_behind_player_view(behind_player_front_arc) if (enemy and enemy.has_method("is_behind_player_view")) else false
+	var effective_attack_range: float = attack_range * behind_player_attack_range_multiplier if is_behind_player else attack_range
+	var effective_guaranteed_grab_range: float = guaranteed_grab_range * behind_player_attack_range_multiplier if is_behind_player else guaranteed_grab_range
+	var active_sprint_cancel_range: float = maxf(attack_prep_range, rear_sprint_cancel_range if is_behind_player else sprint_cancel_range)
+
+	if is_sprinting and (dist_to_player <= active_sprint_cancel_range or _has_token):
 		_end_sprint()
 
-	if dist_to_player <= guaranteed_grab_range:
+	if dist_to_player <= effective_guaranteed_grab_range:
 		if enemy and "guaranteed_grab_next_attack" in enemy:
 			enemy.guaranteed_grab_next_attack = true
 
@@ -406,9 +419,7 @@ func physics_update(_delta: float) -> void:
 		_play_anim(enemy.anim_set.idle)
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		else:
-			enemy.velocity = Vector3.ZERO
-			enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		return
 
 	# ─── Attack Token and Delay Logic ─────────────────────────────────────────
@@ -437,7 +448,8 @@ func physics_update(_delta: float) -> void:
 					enemy.last_normal_attack = attack_choice
 			else:
 				# Normal player selection
-				var wants_grab = (enemy and enemy.guaranteed_grab_next_attack) or (randf() < 0.25)
+				var active_grab_chance: float = rear_grab_chance if is_behind_player else front_grab_chance
+				var wants_grab = (enemy and enemy.guaranteed_grab_next_attack) or (randf() < active_grab_chance)
 				if wants_grab and token_manager.request_grab_token(enemy):
 					attack_choice = "attack_grab"
 					if enemy and enemy.guaranteed_grab_next_attack:
@@ -457,6 +469,8 @@ func physics_update(_delta: float) -> void:
 			_selected_attack = attack_choice
 			if enemy:
 				enemy.selected_attack_type = _selected_attack
+				if is_behind_player and enemy.has_method("trigger_rear_audio_warning"):
+					enemy.trigger_rear_audio_warning(rear_audio_warning_cooldown)
 			
 			# Set the animation tree Transition parameter directly (including attack_grab)
 			var walk_transition = _selected_attack
@@ -486,8 +500,8 @@ func physics_update(_delta: float) -> void:
 				_has_token = false
 				_selected_attack = ""
 			else:
-				# Check if we are now in the actual Attack Range (2m)
-				if dist_to_player <= attack_range:
+				# Check if we are now in the actual Attack Range (50% reduced when behind player)
+				if dist_to_player <= effective_attack_range:
 					var angle_to_player: float = rad_to_deg(acos(clampf(dot_player, -1.0, 1.0)))
 					if angle_to_player <= attack_cone_half_angle and not enemy.attack_blocked:
 						# Request transition permission to stagger attacks
@@ -498,7 +512,7 @@ func physics_update(_delta: float) -> void:
 							return
 
 	# ─── Sprint Activation Check ─────────────────────────────────────────────
-	if not is_sprinting and _sprint_cooldown_timer <= 0.0 and flat_dist > attack_prep_range and not _has_token:
+	if not is_sprinting and _sprint_cooldown_timer <= 0.0 and flat_dist > active_sprint_cancel_range and not _has_token:
 		if randf() < sprint_activation_chance_per_sec * _delta:
 			if can_start_sprint():
 				_start_sprint()
@@ -601,10 +615,8 @@ func physics_update(_delta: float) -> void:
 		
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(target_vel)
-			
-		if not nav_agent or not nav_agent.avoidance_enabled:
-			enemy.velocity = target_vel
-			enemy.move_and_slide()
+		else:
+			enemy.set_horizontal_velocity(target_vel)
 			
 		_play_anim(_walk_anim)
 		_apply_timescale_for_speed(_current_speed)
@@ -624,9 +636,7 @@ func physics_update(_delta: float) -> void:
 		_current_speed = initial_move_speed
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		else:
-			enemy.velocity = Vector3.ZERO
-			enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 			
 		# Face the player when standing still, snapped to 15-degree increments
 		var target_y = atan2(-dir_to_player.x, -dir_to_player.z)
@@ -694,8 +704,7 @@ func _walk_back(dir_to_player: Vector3, delta: float) -> void:
 		else:
 			# Force it to walk directly backward relative to its facing direction to prevent RVO crowd locking during grab
 			var backward_dir = enemy.global_transform.basis.z.normalized()
-			enemy.velocity = backward_dir * (move_speed * walk_back_speed_multiplier)
-			enemy.move_and_slide()
+			enemy.set_horizontal_velocity(backward_dir * (move_speed * walk_back_speed_multiplier))
 			
 		# Look AT the player, not away from the player! (snapped to 15-degree increments)
 		var target_y = atan2(-dir_to_player.x, -dir_to_player.z)
@@ -715,16 +724,10 @@ func _walk_back(dir_to_player: Vector3, delta: float) -> void:
 	else:
 		if nav_agent and nav_agent.avoidance_enabled:
 			nav_agent.set_velocity(Vector3.ZERO)
-		else:
-			enemy.velocity = Vector3.ZERO
-			enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		_play_anim(enemy.anim_set.idle)
 
 func handle_hit(hit_data: Dictionary) -> String:
-	# Ignore hits during stun recovery pause to prevent animation tree freeze / lock
-	if _stun_recovery_timer > 0.0:
-		return ""
-
 	var zone: String = hit_data.get("hit_zone", "body")
 	
 	if is_sprinting and zone in ["foot", "left_foot", "right_foot", "left_leg", "right_leg", "leg"]:

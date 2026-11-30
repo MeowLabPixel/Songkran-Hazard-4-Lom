@@ -37,15 +37,18 @@ vec3 sample_pos_frame(int col, int row_offset, float frame_f) {
 }
 
 void vertex() {
-	float fade = 1.0;
-	if (use_lod_fade) {
-		vec3 inst_world = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-		float dist = length(inst_world - lod_ref_pos);
-		bool is_front = INSTANCE_CUSTOM.a >= 5.0;
-		if (keep_front_row_shadow && is_front) {
-			fade = 1.0 - smoothstep(max_render_fade_start, max_render_fade_end, dist);
-		} else {
-			fade = 1.0 - smoothstep(shadow_fade_start, shadow_fade_end, dist);
+	float fade = 0.0;
+	if (dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz) >= 0.000001) {
+		fade = 1.0;
+		if (use_lod_fade) {
+			vec3 inst_world = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+			float dist = length(inst_world - lod_ref_pos);
+			bool is_front = INSTANCE_CUSTOM.a >= 5.0;
+			if (keep_front_row_shadow && is_front) {
+				fade = 1.0 - smoothstep(max_render_fade_start, max_render_fade_end, dist);
+			} else {
+				fade = 1.0 - smoothstep(shadow_fade_start, shadow_fade_end, dist);
+			}
 		}
 	}
 

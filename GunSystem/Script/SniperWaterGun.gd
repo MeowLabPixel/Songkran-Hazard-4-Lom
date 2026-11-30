@@ -98,12 +98,12 @@ func fire_sniper_super_shot():
 		# Play hit sound on penetration impact
 		play_hit_sound(result)
 
-		# Spawn hit VFX
+		# Spawn pooled hit VFX
 		if hit_vfx_scene:
-			var hit_vfx: Node3D = hit_vfx_scene.instantiate()
+			var hit_vfx: Node3D = _get_pooled_hit_vfx()
 			var tree_vfx := get_tree()
-			if tree_vfx and tree_vfx.current_scene:
-				tree_vfx.current_scene.add_child(hit_vfx)
+			if hit_vfx and tree_vfx:
+				hit_vfx.visible = true
 				var normal = result.normal
 				if normal.length_squared() < 0.01:
 					normal = Vector3.UP
@@ -118,10 +118,8 @@ func fire_sniper_super_shot():
 				_trigger_vfx_node(hit_vfx, impact_animation_name, is_crit, is_weakpoint)
 				tree_vfx.create_timer(3.0).timeout.connect(func():
 					if is_instance_valid(hit_vfx):
-						hit_vfx.queue_free()
+						hit_vfx.visible = false
 				)
-			else:
-				hit_vfx.queue_free()
 
 		exclude.append(result.rid)
 		final_pos = result.position

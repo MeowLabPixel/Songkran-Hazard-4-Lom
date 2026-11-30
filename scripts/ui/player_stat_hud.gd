@@ -40,7 +40,7 @@ extends CanvasLayer
 @export var grab_qte: GrabQteHud
 @export var reload_qte: ReloadQteHud
 @export var takedown_prompt_label: Label
-var interaction_point_hud: InteractionPointHUD = null
+@export var interaction_point_hud: InteractionPointHUD
 
 @export_group("Editor Previews")
 @export var preview_reload_qte: bool = false:
@@ -74,6 +74,16 @@ var interaction_point_hud: InteractionPointHUD = null
 			_bind_or_build_nodes()
 		if takedown_prompt_label:
 			takedown_prompt_label.visible = v
+@export var preview_interaction_points: bool = false:
+	set(v):
+		preview_interaction_points = v
+		if not is_inside_tree() or not is_node_ready():
+			return
+		if not interaction_point_hud:
+			_bind_or_build_nodes()
+		if interaction_point_hud:
+			interaction_point_hud.visible = v
+			interaction_point_hud.editor_preview_enabled = v
 
 # ═══════════════════════════════════════════════════════════════════════════
 #                         CAMERA SETTINGS
@@ -208,6 +218,18 @@ var interaction_point_hud: InteractionPointHUD = null
 @export var player_portrait_side_tilt_multiplier: float = 0.5
 @export var player_portrait_reverse_side_tilt: bool = false
 @export var player_portrait_tilt_speed: float = 12.0
+
+@export_group("Portrait Performance")
+@export var enable_portrait_throttling: bool = false
+@export_range(5.0, 60.0, 1.0) var portrait_update_fps: float = 20.0
+@export var disable_portrait_msaa: bool = true
+
+var _p_portrait_accum: float = 0.0
+var _f_portrait_accum: float = 0.0
+var _p_portrait_force_update: bool = true
+var _f_portrait_force_update: bool = true
+var _portrait_stagger_init: bool = false
+var _portrait_perf_configured: bool = false
 
 @export_group("Portrait Animation")
 @export var player_idle_speed_scale: float = 0.7
@@ -355,15 +377,35 @@ func _ready() -> void:
 	if takedown_prompt_label:
 		takedown_prompt_label.visible = preview_takedown_prompt if Engine.is_editor_hint() else false
 
-	if not Engine.is_editor_hint():
+	if not Engine.is_editor_hint() and (not interaction_point_hud or not is_instance_valid(interaction_point_hud)):
+		# Try loading the customized InteractionPointHUD node from player_stat_hud.tscn first
+		var hud_scene := load("res://scenes/player/player_stat_hud.tscn") as PackedScene
+		if hud_scene:
+			var temp_inst := hud_scene.instantiate()
+			var custom_pin := temp_inst.get_node_or_null("HUDRoot/InteractionPointHUD") as InteractionPointHUD
+			if custom_pin:
+				custom_pin.owner = null
+				custom_pin.get_parent().remove_child(custom_pin)
+				interaction_point_hud = custom_pin
+			temp_inst.queue_free()
+
 		if not interaction_point_hud or not is_instance_valid(interaction_point_hud):
 			var hud_script = preload("res://scripts/ui/interaction_point_hud.gd")
 			interaction_point_hud = hud_script.new()
 			interaction_point_hud.name = "InteractionPointHUD"
-			if hud_root:
-				hud_root.add_child(interaction_point_hud)
-			else:
-				add_child(interaction_point_hud)
+
+		if hud_root:
+			hud_root.add_child(interaction_point_hud)
+		else:
+			add_child(interaction_point_hud)
+
+	if interaction_point_hud:
+		if Engine.is_editor_hint():
+			interaction_point_hud.visible = preview_interaction_points
+			interaction_point_hud.editor_preview_enabled = preview_interaction_points
+		else:
+			interaction_point_hud.editor_preview_enabled = false
+			interaction_point_hud.visible = true
 
 
 func _process(delta: float) -> void:
@@ -392,16 +434,20 @@ func _process(delta: float) -> void:
 	if hud_root:
 		hud_root.visible = should_show
 	if not should_show:
+		if player_viewport:
+			player_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if follower_viewport:
+			follower_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 
+	_ensure_portrait_viewport_perf()
 	_update_player_hp()
 	_update_bars()
 	_update_follower()
 	_update_debuff()
 	_update_counters()
 	_sync_faces()
-	_sync_player_head_rotation(delta)
-	_update_portrait_cameras(delta)
+	_tick_portrait_viewports(delta)
 
 # ═══════════════════════════════════════════════════════════════════════════
 #                    NODE BINDING & FALLBACK CREATION
@@ -539,6 +585,8 @@ func _do_bind_or_build_nodes() -> void:
 			reload_qte = hud_root.get_node_or_null("ReloadQTE") as ReloadQteHud
 		if takedown_prompt_label == null:
 			takedown_prompt_label = hud_root.get_node_or_null("TakedownPrompt") as Label
+		if interaction_point_hud == null:
+			interaction_point_hud = hud_root.get_node_or_null("InteractionPointHUD") as InteractionPointHUD
 
 		# Cache user's customized air bar color
 		if air_bar:
@@ -718,9 +766,9 @@ func _build_fallback_portrait_viewports() -> void:
 	player_viewport.name = "PortraitViewport"
 	player_viewport.size = Vector2i(int(p_inner) * 2, int(p_inner) * 2)
 	player_viewport.transparent_bg = true
-	player_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	player_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if Engine.is_editor_hint() else SubViewport.UPDATE_DISABLED
 	player_viewport.own_world_3d = true
-	player_viewport.msaa_3d = Viewport.MSAA_2X
+	player_viewport.msaa_3d = Viewport.MSAA_DISABLED if disable_portrait_msaa else Viewport.MSAA_2X
 	player_svc.add_child(player_viewport)
 
 	player_camera = Camera3D.new()
@@ -754,9 +802,9 @@ func _build_fallback_portrait_viewports() -> void:
 	follower_viewport.name = "FollowerPortraitViewport"
 	follower_viewport.size = Vector2i(int(f_inner) * 2, int(f_inner) * 2)
 	follower_viewport.transparent_bg = true
-	follower_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	follower_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if Engine.is_editor_hint() else SubViewport.UPDATE_DISABLED
 	follower_viewport.own_world_3d = true
-	follower_viewport.msaa_3d = Viewport.MSAA_2X
+	follower_viewport.msaa_3d = Viewport.MSAA_DISABLED if disable_portrait_msaa else Viewport.MSAA_2X
 	follower_svc.add_child(follower_viewport)
 
 	follower_camera = Camera3D.new()
@@ -869,6 +917,10 @@ func _setup_single_portrait(character: Node, sv: SubViewport, cam: Camera3D,
 	# Duplicate model into the isolated viewport
 	var model_copy: Node = model_root.duplicate()
 	model_copy.position = Vector3.ZERO
+	# Reset inner rig node transform so any live turn-tilt/yaw on the source character is not frozen into the portrait
+	var rig_node := model_copy.get_node_or_null("rig" if is_player else "rig_002") as Node3D
+	if rig_node:
+		rig_node.transform = Transform3D.IDENTITY
 	_cleanup_portrait_model(model_copy, is_player)
 	sv.add_child(model_copy)
 	# Assign owner so scene-unique-name paths like %OriginalSkeleton resolve in the AnimationPlayer
@@ -1062,7 +1114,10 @@ func _cleanup_portrait_model(model: Node, is_player: bool = false) -> void:
 				or node is NavigationAgent3D or node is AudioStreamPlayer3D
 				or node is GPUParticles3D or node is BoneAttachment3D
 				or node.is_class("LookAtModifier3D")
-				or nname.begins_with("SpineLeanModifier")):
+				or nname.begins_with("SpineLeanModifier")
+				or nname.begins_with("AnchaleeLeanModifier")
+				or nname.begins_with("AnalyticalFootIK")
+				or nname == "Aim_target_head"):
 			to_remove.append(node)
 		elif node.get_script() and not (node is MeshInstance3D or node is Skeleton3D or node is Node3D or node is AnimationPlayer or node is AnimationTree):
 			to_remove.append(node)
@@ -1133,9 +1188,11 @@ func _update_player_hp() -> void:
 	if _last_player_hp >= 0.0 and hp < _last_player_hp:
 		player_portrait.trigger_hit_reaction(1.0)
 		_p_cam_impact_trauma = 1.0
+		_p_portrait_force_update = true
 	elif is_hit and not _last_player_hit_state:
 		player_portrait.trigger_hit_reaction(1.0)
 		_p_cam_impact_trauma = 1.0
+		_p_portrait_force_update = true
 
 	if is_grabbed != _last_player_grab_state:
 		player_portrait.set_grabbed(is_grabbed)
@@ -1260,9 +1317,11 @@ func _update_follower() -> void:
 		if _last_follower_hp >= 0.0 and f_hp < _last_follower_hp:
 			follower_portrait.trigger_hit_reaction(1.0)
 			_f_cam_impact_trauma = 1.0
+			_f_portrait_force_update = true
 		elif is_f_hit and not _last_follower_hit_state:
 			follower_portrait.trigger_hit_reaction(1.0)
 			_f_cam_impact_trauma = 1.0
+			_f_portrait_force_update = true
 
 		_last_follower_hp = f_hp
 		_last_follower_hit_state = is_f_hit
@@ -1425,9 +1484,75 @@ func _start_portrait_idle_animation(model: Node, is_player: bool) -> void:
 		anim_player.play(target_anim)
 
 
-func _sync_player_head_rotation(delta: float) -> void:
+func _ensure_portrait_viewport_perf() -> void:
+	if Engine.is_editor_hint():
+		return
+	if player_viewport and is_instance_valid(player_viewport):
+		if disable_portrait_msaa and player_viewport.msaa_3d != Viewport.MSAA_DISABLED:
+			player_viewport.msaa_3d = Viewport.MSAA_DISABLED
+		if not _portrait_perf_configured and enable_portrait_throttling:
+			player_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if follower_viewport and is_instance_valid(follower_viewport):
+		if disable_portrait_msaa and follower_viewport.msaa_3d != Viewport.MSAA_DISABLED:
+			follower_viewport.msaa_3d = Viewport.MSAA_DISABLED
+		if not _portrait_perf_configured and enable_portrait_throttling:
+			follower_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if (player_viewport != null) or (follower_viewport != null):
+		_portrait_perf_configured = true
+
+
+func _tick_portrait_viewports(delta: float) -> void:
+	var p_visible := player_viewport != null and is_instance_valid(player_viewport) \
+			and (player_portrait == null or player_portrait.visible)
+	var f_visible := follower_viewport != null and is_instance_valid(follower_viewport) \
+			and follower_portrait != null and follower_portrait.visible \
+			and _follower != null and is_instance_valid(_follower)
+
+	if not enable_portrait_throttling:
+		_sync_player_head_rotation(delta, p_visible, f_visible)
+		_apply_camera_settings(delta, p_visible, f_visible)
+		if player_viewport and is_instance_valid(player_viewport):
+			player_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if p_visible else SubViewport.UPDATE_DISABLED
+		if follower_viewport and is_instance_valid(follower_viewport):
+			follower_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if f_visible else SubViewport.UPDATE_DISABLED
+		return
+
+	var base_interval := 1.0 / clampf(portrait_update_fps, 5.0, 60.0)
+	if not _portrait_stagger_init:
+		_portrait_stagger_init = true
+		_p_portrait_accum = base_interval
+		_f_portrait_accum = base_interval * 0.5
+
+	_p_portrait_accum += delta
+	_f_portrait_accum += delta
+
+	var p_interval := minf(base_interval, 1.0 / 30.0) if _p_cam_impact_trauma > 0.05 else base_interval
+	var f_interval := minf(base_interval, 1.0 / 30.0) if _f_cam_impact_trauma > 0.05 else base_interval
+
+	if p_visible and (_p_portrait_force_update or _p_portrait_accum >= p_interval):
+		var p_dt := maxf(_p_portrait_accum, delta)
+		_p_portrait_accum = 0.0
+		_p_portrait_force_update = false
+		_sync_player_head_rotation(p_dt, true, false)
+		_apply_camera_settings(p_dt, true, false)
+		player_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	elif not p_visible and player_viewport and is_instance_valid(player_viewport):
+		player_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+	if f_visible and (_f_portrait_force_update or _f_portrait_accum >= f_interval):
+		var f_dt := maxf(_f_portrait_accum, delta)
+		_f_portrait_accum = 0.0
+		_f_portrait_force_update = false
+		_sync_player_head_rotation(f_dt, false, true)
+		_apply_camera_settings(f_dt, false, true)
+		follower_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	elif not f_visible and follower_viewport and is_instance_valid(follower_viewport):
+		follower_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+func _sync_player_head_rotation(delta: float, do_player: bool = true, do_follower: bool = true) -> void:
 	# 1. Advance portrait idle animations manually (SubViewport does not auto-tick AnimationPlayers/AnimationTrees)
-	if _p_anim_player and is_instance_valid(_p_anim_player):
+	if do_player and _p_anim_player and is_instance_valid(_p_anim_player):
 		if not _p_anim_player.is_playing():
 			_start_portrait_idle_animation(_p_anim_player.get_parent(), true)
 		var target_speed := player_idle_speed_scale
@@ -1435,90 +1560,91 @@ func _sync_player_head_rotation(delta: float) -> void:
 			target_speed = player_sprint_idle_speed_scale
 		elif _is_player_moving():
 			target_speed = player_walk_idle_speed_scale
-		_current_player_idle_speed = lerpf(_current_player_idle_speed, target_speed, delta * 8.0)
+		_current_player_idle_speed = lerpf(_current_player_idle_speed, target_speed, minf(1.0, delta * 8.0))
 		_p_anim_player.advance(delta * _current_player_idle_speed)
 
-	var is_duck := _is_follower_ducking()
-	var is_getup := _is_follower_getting_up()
-	var is_walk := _is_follower_walking()
+	if do_follower:
+		var is_duck := _is_follower_ducking()
+		var is_getup := _is_follower_getting_up()
+		var is_walk := _is_follower_walking()
 
-	if _f_anim_tree and is_instance_valid(_f_anim_tree):
-		if not _f_anim_tree.active:
-			_f_anim_tree.active = true
+		if _f_anim_tree and is_instance_valid(_f_anim_tree):
+			if not _f_anim_tree.active:
+				_f_anim_tree.active = true
 
-		var portrait_pb: AnimationNodeStateMachinePlayback = _f_anim_tree.get("parameters/playback")
-		var portrait_idle_pb: AnimationNodeStateMachinePlayback = _f_anim_tree.get("parameters/Idle/Idle_Loop/playback")
+			var portrait_pb: AnimationNodeStateMachinePlayback = _f_anim_tree.get("parameters/playback")
+			var portrait_idle_pb: AnimationNodeStateMachinePlayback = _f_anim_tree.get("parameters/Idle/Idle_Loop/playback")
 
-		if is_duck:
-			_f_anim_tree.set("parameters/conditions/Duck_End", false)
-			if portrait_pb:
-				var curr := String(portrait_pb.get_current_node())
-				if curr != "Duck" and curr != "Duck Start" and curr != "Duck Loop":
-					if curr != "GetupAct 1" and curr != "GetupAct 2":
-						portrait_pb.travel("Duck")
-		elif is_getup:
-			_f_anim_tree.set("parameters/conditions/Duck_End", true)
-			if portrait_pb:
-				var curr := String(portrait_pb.get_current_node())
-				if curr in ["Duck", "Duck Start", "Duck Loop"]:
-					portrait_pb.travel("GetupAct 1")
-		elif is_walk:
-			_f_anim_tree.set("parameters/conditions/Duck_End", true)
-			if portrait_pb:
-				var curr := String(portrait_pb.get_current_node())
-				if curr != "Walk":
-					portrait_pb.travel("Walk")
-		else:
-			# Standing Idle
-			_f_anim_tree.set("parameters/conditions/Duck_End", true)
-			if portrait_pb:
-				var curr := String(portrait_pb.get_current_node())
-				if curr in ["Duck", "Duck Start", "Duck Loop"]:
-					portrait_pb.travel("GetupAct 1")
-				elif curr != "Idle" and curr != "GetupAct 1" and curr != "GetupAct 2":
-					portrait_pb.travel("Idle")
+			if is_duck:
+				_f_anim_tree.set("parameters/conditions/Duck_End", false)
+				if portrait_pb:
+					var curr := String(portrait_pb.get_current_node())
+					if curr != "Duck" and curr != "Duck Start" and curr != "Duck Loop":
+						if curr != "GetupAct 1" and curr != "GetupAct 2":
+							portrait_pb.travel("Duck")
+			elif is_getup:
+				_f_anim_tree.set("parameters/conditions/Duck_End", true)
+				if portrait_pb:
+					var curr := String(portrait_pb.get_current_node())
+					if curr in ["Duck", "Duck Start", "Duck Loop"]:
+						portrait_pb.travel("GetupAct 1")
+			elif is_walk:
+				_f_anim_tree.set("parameters/conditions/Duck_End", true)
+				if portrait_pb:
+					var curr := String(portrait_pb.get_current_node())
+					if curr != "Walk":
+						portrait_pb.travel("Walk")
+			else:
+				# Standing Idle
+				_f_anim_tree.set("parameters/conditions/Duck_End", true)
+				if portrait_pb:
+					var curr := String(portrait_pb.get_current_node())
+					if curr in ["Duck", "Duck Start", "Duck Loop"]:
+						portrait_pb.travel("GetupAct 1")
+					elif curr != "Idle" and curr != "GetupAct 1" and curr != "GetupAct 2":
+						portrait_pb.travel("Idle")
 
-			# If real Anchalee is performing IDLE_HeadTurn, ensure portrait Idle_Loop transitions/blends into IDLE_HeadTurn
-			if portrait_pb and String(portrait_pb.get_current_node()) == "Idle" and portrait_idle_pb:
-				var real_anim_name := ""
-				if _follower and "current_anim_name" in _follower:
-					real_anim_name = _follower.current_anim_name
-				elif _follower:
-					var real_tree = _follower.get_node_or_null("AnchaleeModel/AnimationTree") as AnimationTree
-					if real_tree:
-						var r_idle_pb = real_tree.get("parameters/Idle/Idle_Loop/playback")
-						if r_idle_pb:
-							real_anim_name = String(r_idle_pb.get_current_node()).strip_edges()
+				# If real Anchalee is performing IDLE_HeadTurn, ensure portrait Idle_Loop transitions/blends into IDLE_HeadTurn
+				if portrait_pb and String(portrait_pb.get_current_node()) == "Idle" and portrait_idle_pb:
+					var real_anim_name := ""
+					if _follower and "current_anim_name" in _follower:
+						real_anim_name = _follower.current_anim_name
+					elif _follower:
+						var real_tree = _follower.get_node_or_null("AnchaleeModel/AnimationTree") as AnimationTree
+						if real_tree:
+							var r_idle_pb = real_tree.get("parameters/Idle/Idle_Loop/playback")
+							if r_idle_pb:
+								real_anim_name = String(r_idle_pb.get_current_node()).strip_edges()
 
-				if real_anim_name == "IDLE_HeadTurn":
-					var curr_idle_node := String(portrait_idle_pb.get_current_node()).strip_edges()
-					if curr_idle_node != "IDLE_HeadTurn":
-						portrait_idle_pb.travel("IDLE_HeadTurn ")
+					if real_anim_name == "IDLE_HeadTurn":
+						var curr_idle_node := String(portrait_idle_pb.get_current_node()).strip_edges()
+						if curr_idle_node != "IDLE_HeadTurn":
+							portrait_idle_pb.travel("IDLE_HeadTurn ")
 
-		_f_anim_tree.advance(delta * follower_idle_speed_scale)
-	elif _f_anim_player and is_instance_valid(_f_anim_player):
-		var target_anim := "IDLE "
-		if is_duck:
-			target_anim = "Ducking "
-		elif is_getup:
-			target_anim = "Ducking get up"
-		elif is_walk:
-			target_anim = "Walk "
+			_f_anim_tree.advance(delta * follower_idle_speed_scale)
+		elif _f_anim_player and is_instance_valid(_f_anim_player):
+			var target_anim := "IDLE "
+			if is_duck:
+				target_anim = "Ducking "
+			elif is_getup:
+				target_anim = "Ducking get up"
+			elif is_walk:
+				target_anim = "Walk "
 
-		if _f_anim_player.current_animation != target_anim:
-			if _f_anim_player.has_animation(target_anim):
-				var anim := _f_anim_player.get_animation(target_anim)
-				if anim and (is_duck or is_walk):
-					anim.loop_mode = Animation.LOOP_LINEAR
-				_f_anim_player.play(target_anim, 0.2)
-		elif not _f_anim_player.is_playing():
-			_f_anim_player.play(target_anim)
+			if _f_anim_player.current_animation != target_anim:
+				if _f_anim_player.has_animation(target_anim):
+					var anim := _f_anim_player.get_animation(target_anim)
+					if anim and (is_duck or is_walk):
+						anim.loop_mode = Animation.LOOP_LINEAR
+					_f_anim_player.play(target_anim, 0.2)
+			elif not _f_anim_player.is_playing():
+				_f_anim_player.play(target_anim)
 
-		_f_anim_player.advance(delta * follower_idle_speed_scale)
+			_f_anim_player.advance(delta * follower_idle_speed_scale)
 
 	# 2. Mimic the player's real-time head look rotation (from HeadLookAt / glance) & Lean/Tilt
 	# Zero bone position translation is applied — the body and camera remain 100% stationary
-	if _p_src_skel and _p_dst_skel and is_instance_valid(_p_src_skel) and is_instance_valid(_p_dst_skel) and _p_head_idx != -1:
+	if do_player and _p_src_skel and _p_dst_skel and is_instance_valid(_p_src_skel) and is_instance_valid(_p_dst_skel) and _p_head_idx != -1:
 		# ── Procedural Lean & Tilt during Movement, Mouse Turning & Sprinting ──
 		if player_portrait_lean_enabled and _player and is_instance_valid(_player):
 			var target_tilt_x := 0.0
@@ -1567,7 +1693,7 @@ func _sync_player_head_rotation(delta: float) -> void:
 
 	# 3. Mimic the follower's real-time head look rotation (from LookAtModifier3D / glance)
 	# Zero bone position translation is applied — the body and camera remain 100% stationary
-	if _f_src_skel and _f_dst_skel and is_instance_valid(_f_src_skel) and is_instance_valid(_f_dst_skel) and _f_head_idx != -1:
+	if do_follower and _f_src_skel and _f_dst_skel and is_instance_valid(_f_src_skel) and is_instance_valid(_f_dst_skel) and _f_head_idx != -1:
 		if _f_head_rest_rot == Quaternion.IDENTITY:
 			_f_head_rest_rot = _f_dst_skel.get_bone_rest(_f_head_idx).basis.get_rotation_quaternion()
 
@@ -1731,19 +1857,23 @@ func _on_camera_setting_changed() -> void:
 
 	_apply_camera_settings()
 
-	if player_viewport:
-		player_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	if follower_viewport:
-		follower_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if Engine.is_editor_hint():
+		if player_viewport:
+			player_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		if follower_viewport:
+			follower_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	else:
+		_p_portrait_force_update = true
+		_f_portrait_force_update = true
 	if player_svc:
 		player_svc.queue_redraw()
 	if follower_svc:
 		follower_svc.queue_redraw()
 
 
-func _apply_camera_settings(delta: float = 0.0) -> void:
+func _apply_camera_settings(delta: float = 0.0, do_player: bool = true, do_follower: bool = true) -> void:
 	# ── Player Portrait Camera ──
-	if player_camera:
+	if do_player and player_camera:
 		player_camera.current = true
 		player_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		player_camera.size = player_cam_size
@@ -1826,7 +1956,7 @@ func _apply_camera_settings(delta: float = 0.0) -> void:
 		player_camera.look_at(_p_cam_curr_look + Vector3(_p_cam_impact_offset.x * 0.5, _p_cam_impact_offset.y * 0.5, 0.0), Vector3.UP)
 
 	# ── Follower Portrait Camera ──
-	if follower_camera:
+	if do_follower and follower_camera:
 		follower_camera.current = true
 		follower_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		follower_camera.size = follower_cam_size

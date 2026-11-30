@@ -188,8 +188,8 @@ sub_emitter_amount_at_collision = 1
 material = ExtResource("2_yg2ox")
 radius = 0.011
 height = 0.07
-radial_segments = 8
-rings = 8
+radial_segments = 7
+rings = 4
 
 [sub_resource type="Shader" id="Shader_067u3"]
 code = "shader_type spatial;
@@ -341,37 +341,6 @@ alpha_curve = SubResource("CurveTexture_up7bl")
 size = Vector2(0.4, 0.8)
 center_offset = Vector3(0, 0.1, 0)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_o6r15"]
-render_priority = 1
-transparency = 1
-shading_mode = 0
-albedo_color = Color(1.8247963, 1.8247963, 1.8247963, 0.5529412)
-grow = true
-grow_amount = 0.001
-stencil_mode = 3
-stencil_flags = 1
-stencil_compare = 5
-stencil_reference = 21
-metadata/_stencil_owned = true
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h1ln1"]
-next_pass = SubResource("StandardMaterial3D_o6r15")
-transparency = 1
-diffuse_mode = 3
-specular_mode = 1
-albedo_color = Color(1, 1, 1, 0.4392157)
-metallic_specular = 1.0
-roughness = 0.19
-rim_enabled = true
-rim_tint = 1.0
-clearcoat_roughness = 1.0
-disable_receive_shadows = true
-stencil_mode = 1
-stencil_flags = 2
-stencil_reference = 21
-stencil_color = Color(1.8247963, 1.8247963, 1.8247963, 0.5529412)
-stencil_outline_thickness = 0.001
-
 [sub_resource type="Curve" id="Curve_b4c6n"]
 
 [sub_resource type="Curve" id="Curve_3q5o7"]
@@ -387,7 +356,7 @@ curve_y = SubResource("Curve_3q5o7")
 curve_z = SubResource("Curve_o6r15")
 
 [sub_resource type="Curve" id="Curve_am3wy"]
-_data = [Vector2(0, 0), 0.0, 7.7099075, 0, 0, Vector2(0.15949367, 1), -1.2791698, -1.2791698, 0, 0, Vector2(1, 0), -0.39127585, 0.0, 0, 0]
+_data = [Vector2(0, 0), 0.0, 7.7099075, 0, 0, Vector2(0.15949367, 1), -1.2791698, -1.2791698, 0, 0, Vector2(1, 0.5), 0.61871237, 0.0, 0, 0]
 point_count = 3
 
 [sub_resource type="CurveTexture" id="CurveTexture_ce7vx"]
@@ -414,8 +383,8 @@ scale_curve = SubResource("CurveTexture_ce7vx")
 [sub_resource type="SphereMesh" id="SphereMesh_4n8j2"]
 radius = 0.029
 height = 0.044
-radial_segments = 8
-rings = 8
+radial_segments = 7
+rings = 4
 
 [sub_resource type="Curve" id="Curve_l7k2x"]
 _data = [Vector2(0.10130719, 0.02614379), 0.0, 0.0, 0, 0, Vector2(0.2973856, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), -3.0, 0.0, 0, 0]
@@ -906,7 +875,9 @@ layers = 1024
 transparency = 0.6
 cast_shadow = 0
 emitting = false
+amount = 12
 sub_emitter = NodePath("../DropletSplash_SubEmitter")
+one_shot = true
 explosiveness = 1.0
 fixed_fps = 60
 collision_base_size = 0.1
@@ -921,7 +892,7 @@ draw_pass_2 = null
 transform = Transform3D(1.8, 0, 0, 0, 1.8, 0, 0, 0, 1.8, 0, 0, 0.083019)
 material_override = SubResource("ShaderMaterial_b4c6n")
 emitting = false
-amount = 10
+amount = 16
 lifetime = 0.25
 one_shot = true
 explosiveness = 0.9
@@ -932,10 +903,9 @@ draw_pass_1 = SubResource("QuadMesh_am3wy")
 
 [node name="Bubble_Small" type="GPUParticles3D" parent="." unique_id=897690085]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.4, 8.589464e-16, 3.6648385e-14, -0.08377433)
-material_override = SubResource("StandardMaterial3D_h1ln1")
+material_override = ExtResource("2_yg2ox")
 cast_shadow = 0
-emitting = false
-amount = 50
+amount = 80
 lifetime = 1.5
 one_shot = true
 speed_scale = 2.0
@@ -967,7 +937,7 @@ draw_pass_3 = SubResource("SphereMesh_splash3")
 [node name="SmallSparks_SubEmitter" type="GPUParticles3D" parent="DropletSplash_SubEmitter" unique_id=734952372]
 transform = Transform3D(1.4925374, 0, 0, 0, 1.4925374, 0, 0, 0, 1.4925374, 0, 0, 0)
 layers = 1024
-material_override = SubResource("StandardMaterial3D_h1ln1")
+material_override = ExtResource("2_yg2ox")
 transparency = 0.6
 cast_shadow = 0
 emitting = false
@@ -1012,7 +982,7 @@ draw_pass_1 = SubResource("QuadMesh_067u3")
 
 [node name="HitCore_Crit" parent="." unique_id=872683086 instance=ExtResource("3_g5e5h")]
 material_override = SubResource("ShaderMaterial_ente7")
-lifetime = 0.15000000000000002
+speed_scale = 1.5
 randomness = 0.0
 draw_order = 3
 process_material = SubResource("ParticleProcessMaterial_3q5o7")

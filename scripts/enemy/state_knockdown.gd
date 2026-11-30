@@ -164,8 +164,7 @@ func enter() -> void:
 					enemy.move_and_collide(nudge_dir * deficit)
 
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	print("[StateKnockdown] Knocked down. Mode: %s Zone: %s skip_act3=%s special_side=%s" % [knockdown_mode, stun_type, skip_act3, special_side])
 	
 	# Trigger Act 3 takedown/knockdown sounds & pain voiceline on launch
@@ -287,8 +286,7 @@ func _start_act4() -> void:
 	_force_anim(loop_anim, "hit/hit_takedown")
 	
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		
 		# Ensure safe wall clearance once resting on the ground in Act 4
 		if enable_wall_clearance:
@@ -315,8 +313,7 @@ func _start_act5() -> void:
 	_phase = Phase.ACT5
 	_timer = 0.0
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		
 		# Play getup reaction sound
 		if knockdown_type == "head":
@@ -342,8 +339,10 @@ func _start_act5() -> void:
 		_anim_duration = 1.0
 
 func exit() -> void:
-	if enemy and (enemy.is_takedown_defeat or enemy.current_hp <= 0):
-		enemy._trigger_defeat()
+	if enemy:
+		enemy.set_horizontal_velocity(Vector3.ZERO)
+		if enemy.is_takedown_defeat or enemy.current_hp <= 0:
+			enemy._trigger_defeat()
 	if enemy and enemy.anim_tree:
 		enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/Special", false)
 		enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/Special_2", false)
@@ -446,8 +445,7 @@ func physics_update(delta: float) -> void:
 								else:
 									current_speed = 0.0
 
-					enemy.velocity = dir * current_speed
-					enemy.move_and_slide()
+					enemy.set_horizontal_velocity(dir * current_speed)
 
 					
 					# Detect and push other enemies (only during active Act 3 flying before Act 4 blend starts)
@@ -471,6 +469,10 @@ func physics_update(delta: float) -> void:
 
 
 					
+			else:
+				if enemy:
+					enemy.set_horizontal_velocity(Vector3.ZERO)
+					
 			# Wait for AnimationTree to automatically transition to Act 4
 			# Since we queued travel() for Head, it will take the user's crossfade arrow to Head Act 4!
 			var act3_dur = _get_act3_anim_duration(current_node)
@@ -482,17 +484,21 @@ func physics_update(delta: float) -> void:
 				_start_act4()
 				
 		Phase.ACT4:
-			if enemy and (enemy.is_takedown_defeat or enemy.current_hp <= 0):
-				enemy._trigger_defeat()
-				return
+			if enemy:
+				enemy.set_horizontal_velocity(Vector3.ZERO)
+				if enemy.is_takedown_defeat or enemy.current_hp <= 0:
+					enemy._trigger_defeat()
+					return
 			_timer += delta
 			if _timer >= knockdown_duration:
 				_start_act5()
 				
 		Phase.ACT5:
-			if enemy and (enemy.is_takedown_defeat or enemy.current_hp <= 0):
-				enemy._trigger_defeat()
-				return
+			if enemy:
+				enemy.set_horizontal_velocity(Vector3.ZERO)
+				if enemy.is_takedown_defeat or enemy.current_hp <= 0:
+					enemy._trigger_defeat()
+					return
 			_timer += delta
 			if _timer >= 0.4 and not _travelled_to_getup_end:
 				_travelled_to_getup_end = true

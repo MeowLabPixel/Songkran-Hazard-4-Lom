@@ -12,6 +12,9 @@ var next_state_name: String = ""
 
 ## Internal map of state name → EnemyState node, built on ready.
 var _states: Dictionary = {}
+var physics_tick_interval: int = 1
+var _phys_tick_counter: int = 0
+var _phys_accum_delta: float = 0.0
 
 func _ready() -> void:
 	# Grab the enemy (our parent) and wire every child state.
@@ -62,6 +65,7 @@ func transition_to(new_state_name: String, force_reenter: bool = false) -> void:
 		return  # Already in this state, no-op.
 
 	var old_name: String = current_state.name as String if current_state else ""
+	_phys_accum_delta = 0.0
 	next_state_name = new_state_name
 	if current_state:
 		current_state.exit()
@@ -81,9 +85,27 @@ func close_hitboxes() -> void:
 	if current_state and current_state.has_method("close_hitboxes"):
 		current_state.close_hitboxes()
 
+func set_physics_tick_interval(interval: int) -> void:
+	var clamped := maxi(interval, 1)
+	if clamped == 1 and physics_tick_interval > 1 and _phys_accum_delta > 0.0 and current_state:
+		current_state.physics_update(_phys_accum_delta)
+		_phys_accum_delta = 0.0
+	physics_tick_interval = clamped
+	if physics_tick_interval == 1:
+		_phys_tick_counter = 0
+
 func _physics_process(delta: float) -> void:
-	if current_state:
+	if not current_state:
+		return
+	if physics_tick_interval <= 1:
 		current_state.physics_update(delta)
+		return
+	_phys_accum_delta += delta
+	_phys_tick_counter += 1
+	if (_phys_tick_counter % physics_tick_interval) == 0:
+		var dt := _phys_accum_delta
+		_phys_accum_delta = 0.0
+		current_state.physics_update(dt)
 
 func _process(delta: float) -> void:
 	if current_state:
@@ -192,6 +214,9 @@ func handle_hit(hit_data: Dictionary) -> void:
 					kd.skip_act3 = false
 					if hit_data.has("hit_direction"):
 						kd.push_direction = hit_data.get("hit_direction")
+					var enemy_node = get_parent()
+					if enemy_node and enemy_node.has_method("reset_shotgun_pellet_accum"):
+						enemy_node.reset_shotgun_pellet_accum()
 					transition_to("StateKnockdown")
 					return
 			var zone = hit_data.get("hit_zone", "head")
@@ -206,6 +231,9 @@ func handle_hit(hit_data: Dictionary) -> void:
 			if current_state.name == "StateTakedownable":
 				var td = current_state as StateTakedownable
 				if td:
+					var enemy_node = get_parent()
+					if enemy_node and enemy_node.has_method("reset_shotgun_pellet_accum"):
+						enemy_node.reset_shotgun_pellet_accum()
 					td.stun_type = mapped_stun_type
 					td.trigger_takedown()
 					return
@@ -215,6 +243,9 @@ func handle_hit(hit_data: Dictionary) -> void:
 				kd.stun_type = mapped_stun_type
 				if hit_data.has("hit_direction"):
 					kd.push_direction = hit_data.get("hit_direction")
+				var enemy_node = get_parent()
+				if enemy_node and enemy_node.has_method("reset_shotgun_pellet_accum"):
+					enemy_node.reset_shotgun_pellet_accum()
 				transition_to("StateKnockdown")
 				return
 		return
@@ -224,7 +255,9 @@ func handle_hit(hit_data: Dictionary) -> void:
 	if next != "":
 		# Pre-load zone data into destination state before enter() runs.
 		if next == "StateTakedownable" and _states.has("StateTakedownable"):
-			_states["StateTakedownable"].stun_type = hit_data.get("hit_zone", "head")
+			var td = _states["StateTakedownable"]
+			td.stun_type = hit_data.get("hit_zone", "head")
+			td.is_shotgun_triggered = hit_data.get("is_shotgun", false)
 		if next == "StateStun" and _states.has("StateStun"):
 			_states["StateStun"].hit_zone = hit_data.get("hit_zone", "body")
 		# Forward stun_type to Knockdown so it plays the right leg/head sequence.

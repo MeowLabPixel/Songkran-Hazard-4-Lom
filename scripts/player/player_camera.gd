@@ -65,6 +65,33 @@ var target_camera_rotation: Vector2 = Vector2.ZERO
 var pending_camera_rotation: Vector2 = Vector2.ZERO
 var mouse_sensitivity: float = 0.002
 
+@export_group("Smooth Camera Follow")
+@export var enable_smooth_follow: bool = true
+@export var follow_speed_xz: float = 22.0
+@export var follow_speed_y: float = 16.0
+@export var follow_max_lag_xz: float = 0.07
+@export var follow_max_lag_y: float = 0.06
+@export var aim_follow_speed_multiplier: float = 2.2
+@export var aim_follow_max_lag: float = 0.025
+@export var follow_teleport_reset_distance: float = 3.0
+
+@export_subgroup("Movement Framing")
+@export var enable_velocity_framing: bool = true
+@export var strafe_offset_amount: float = 0.04
+@export var forward_pullback_amount: float = 0.04
+@export var velocity_framing_speed: float = 7.0
+
+@export_group("Pelvis IK Height Sync")
+@export var enable_pelvis_ik_height_sync: bool = true
+@export_range(0.0, 1.0, 0.05) var pelvis_ik_height_weight: float = 1.0
+
+var _follow_char_pos: Vector3 = Vector3.ZERO
+var _follow_initialized: bool = false
+var _use_physics_interpolation: bool = false
+var _was_in_shop_cam: bool = false
+var _framing_offset_local: Vector3 = Vector3.ZERO
+var _cached_foot_ik: SimpleFootIK = null
+
 # Modern 3D Camera Screen Shake
 enum CameraShakeMode { DISABLED = 0, WEAKPOINT_ONLY = 1, ENABLED = 2 }
 @export_group("Camera Shake Settings")
@@ -543,6 +570,7 @@ func _process_death_camera(delta: float) -> void:
 func _ready() -> void:
 	add_to_group("player_camera")
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	active_camera_smoothing_speed = camera_smoothing_speed
 	base_position_x = position.x
 	base_position_y = position.y
 	base_position_z = position.z
@@ -550,6 +578,9 @@ func _ready() -> void:
 	collision_target_length = defaut_rear_spring_arm_length
 	collision_smoothed_target = defaut_rear_spring_arm_length
 	collision_current_length = defaut_rear_spring_arm_length
+	_use_physics_interpolation = bool(ProjectSettings.get_setting("physics/common/physics_interpolation", false))
+	_follow_char_pos = character.global_position if character else global_position
+	_follow_initialized = true
 	
 	if get_tree() and get_tree().root.has_node("GameManager"):
 		var gm = get_tree().root.get_node("GameManager")
@@ -612,6 +643,58 @@ func check_auto_shoulder_swap() -> void:
 func _exp_decay(speed: float, delta: float) -> float:
 	return 1.0 - exp(-speed * delta)
 
+func _update_smooth_follow(delta: float) -> void:
+	if not character or is_death_camera_active:
+		return
+
+	var target_char_pos: Vector3 = character.get_global_transform_interpolated().origin if _use_physics_interpolation else character.global_position
+	if not _follow_initialized or _was_in_shop_cam or target_char_pos.distance_to(_follow_char_pos) > follow_teleport_reset_distance:
+		_follow_char_pos = target_char_pos
+		_follow_initialized = true
+
+	if enable_smooth_follow and not is_shop_camera_active and not look_at_player:
+		var is_aim_tight: bool = character.is_aimming
+		var speed_mult: float = aim_follow_speed_multiplier if is_aim_tight else 1.0
+		var xz_damp: float = _exp_decay(follow_speed_xz * speed_mult, delta)
+		var y_damp: float = _exp_decay(follow_speed_y * speed_mult, delta)
+
+		_follow_char_pos.x = lerpf(_follow_char_pos.x, target_char_pos.x, xz_damp)
+		_follow_char_pos.z = lerpf(_follow_char_pos.z, target_char_pos.z, xz_damp)
+		_follow_char_pos.y = lerpf(_follow_char_pos.y, target_char_pos.y, y_damp)
+
+		var max_xz: float = aim_follow_max_lag if is_aim_tight else follow_max_lag_xz
+		var max_y: float = aim_follow_max_lag if is_aim_tight else follow_max_lag_y
+		if is_hitting_wall:
+			max_xz = minf(max_xz, 0.04)
+			max_y = minf(max_y, 0.04)
+
+		var lag_xz := Vector2(_follow_char_pos.x - target_char_pos.x, _follow_char_pos.z - target_char_pos.z)
+		if lag_xz.length() > max_xz:
+			lag_xz = lag_xz.normalized() * max_xz
+			_follow_char_pos.x = target_char_pos.x + lag_xz.x
+			_follow_char_pos.z = target_char_pos.z + lag_xz.y
+		_follow_char_pos.y = clampf(_follow_char_pos.y, target_char_pos.y - max_y, target_char_pos.y + max_y)
+	else:
+		_follow_char_pos = target_char_pos
+
+	var is_aiming_now_calc = character and character.is_aimming
+	var is_grab_now_calc = character and character.is_grab
+	var target_framing := Vector3.ZERO
+	if enable_velocity_framing and not is_aiming_now_calc and not is_grab_now_calc and not is_action_camera_active() and not look_at_player:
+		var local_vel: Vector3 = global_transform.basis.inverse() * character.velocity
+		var ref_speed: float = maxf(float(character.get("run_speed")) if "run_speed" in character else 4.0, 0.1)
+		var strafe_ratio: float = clampf(local_vel.x / ref_speed, -1.0, 1.0)
+		var forward_ratio: float = clampf(-local_vel.z / ref_speed, -1.0, 1.0)
+		target_framing.x = strafe_ratio * strafe_offset_amount
+		if not is_hitting_wall:
+			target_framing.z = maxf(0.0, forward_ratio) * forward_pullback_amount
+
+	_framing_offset_local = _framing_offset_local.lerp(target_framing, _exp_decay(velocity_framing_speed, delta))
+
+func _physics_process(delta: float) -> void:
+	if not _use_physics_interpolation:
+		_update_smooth_follow(delta)
+
 func _process(delta: float) -> void:
 	# Cap delta to 50ms (20 FPS minimum) to prevent extreme OS hitch / window stall anomalies
 	delta = minf(delta, 0.05)
@@ -624,23 +707,14 @@ func _process(delta: float) -> void:
 	var is_grab_now = character and character.is_grab
 	
 	if GameManager.movement_type == GameManager.MovementType.TANK:
-		if is_aiming_now and not was_aiming:
+		if (is_aiming_now and not was_aiming) or (is_grab_now and not was_grab):
 			target_camera_rotation.x += tank_look_around.x
-			camera_rotation.x += tank_look_around.x
-			target_camera_rotation.y = tank_look_around.y
-			camera_rotation.y = tank_look_around.y
-			tank_look_around = Vector2.ZERO
-			target_tank_look_around = Vector2.ZERO
-		elif is_grab_now and not was_grab:
-			target_camera_rotation.x += tank_look_around.x
-			camera_rotation.x += tank_look_around.x
-			target_camera_rotation.y = tank_look_around.y
-			camera_rotation.y = tank_look_around.y
-			tank_look_around = Vector2.ZERO
+			target_camera_rotation.y = clampf(target_camera_rotation.y + tank_look_around.y, -max_look_up, max_look_down)
 			target_tank_look_around = Vector2.ZERO
 			
 		# Handle keyboard turning and look-around snapping when not aiming and not in grab loop
 		if not is_aiming_now and not is_grab_now:
+			pending_camera_rotation.y = 0.0
 			var turn_input = 0.0
 			if Input.is_action_pressed("ui_left"):
 				turn_input -= 1.0
@@ -662,15 +736,24 @@ func _process(delta: float) -> void:
 			var is_turning = abs(turn_input) > 0.0
 			var is_moving = is_walking or is_turning
 			
+			var active_snap_speed = tank_snap_back_speed * (1.5 if is_moving else 1.0)
+			if absf(target_camera_rotation.y) > 0.0001:
+				target_camera_rotation.y = lerpf(target_camera_rotation.y, 0.0, _exp_decay(active_snap_speed, delta))
+			else:
+				target_camera_rotation.y = 0.0
+			
 			time_since_last_mouse_move += delta
 			if is_moving or time_since_last_mouse_move > 0.2:
-				var active_snap_speed = tank_snap_back_speed
-				if is_moving:
-					active_snap_speed *= 1.5
 				target_tank_look_around = target_tank_look_around.lerp(Vector2.ZERO, _exp_decay(active_snap_speed, delta))
 				
 			# Smoothly interpolate active look-around
 			tank_look_around = tank_look_around.lerp(target_tank_look_around, _exp_decay(8.0, delta))
+		else:
+			# Smoothly unwind residual look-around offset at the same rate camera_rotation lerps into target_camera_rotation
+			if tank_look_around.length_squared() > 0.000001:
+				tank_look_around = tank_look_around.lerp(Vector2.ZERO, _exp_decay(active_camera_smoothing_speed, delta))
+			else:
+				tank_look_around = Vector2.ZERO
 			
 	was_aiming = is_aiming_now
 	was_grab = is_grab_now
@@ -750,17 +833,27 @@ func _process(delta: float) -> void:
 		
 		rear_spring_arm.spring_length = collision_current_length
 
-	# Custom Smooth Camera Collision
+	# Custom Smooth Camera Collision & Subtle World-Space Follow
 	if camera and ideal_camera_marker:
 		# Calculate where the camera *wants* to be in local space of the pivot
 		var target_local_transform = global_transform.affine_inverse() * ideal_camera_marker.global_transform
 		
-		# The local offset is now simply interpolated fast to follow the fully-smoothed spring arm!
+		# The local offset is interpolated fast to follow the fully-smoothed spring arm
 		current_local_transform = current_local_transform.interpolate_with(target_local_transform, _exp_decay(25.0, delta)).orthonormalized()
+
+		if _use_physics_interpolation:
+			_update_smooth_follow(delta)
+
 		var player_cam_transform = global_transform * current_local_transform
+		if character and _follow_initialized and enable_smooth_follow and not is_shop_camera_active and not look_at_player:
+			var target_char_pos: Vector3 = character.get_global_transform_interpolated().origin if _use_physics_interpolation else character.global_position
+			player_cam_transform.origin += (_follow_char_pos - target_char_pos)
+		if _framing_offset_local.length_squared() > 0.000001:
+			player_cam_transform.origin += player_cam_transform.basis * _framing_offset_local
 		
 		# Apply Shop Camera Lerp if active
 		if is_shop_camera_active:
+			_was_in_shop_cam = true
 			if _is_entering_shop_cam and is_instance_valid(_shop_cam_target):
 				var target_xform = _shop_cam_target.global_transform
 				var target_fov = (_shop_cam_target as Camera3D).fov if (_shop_cam_target is Camera3D) else defaut_camera_fov
@@ -781,12 +874,11 @@ func _process(delta: float) -> void:
 			camera.v_offset = 0.0
 			return
 		else:
-			# Apply the smoothed local offset to the pivot's current global transform
+			_was_in_shop_cam = false
+			# Apply the smoothed local offset to the pivot's smoothed global transform
 			camera.global_transform = player_cam_transform
 		
-		var is_aiming_now_calc = character and character.is_aimming
-		var is_grab_now_calc = character and character.is_grab
-		if GameManager.movement_type == GameManager.MovementType.TANK and not is_aiming_now_calc and not is_grab_now_calc:
+		if GameManager.movement_type == GameManager.MovementType.TANK and tank_look_around.length_squared() > 0.000001:
 			camera.rotate_object_local(Vector3(0, 1, 0), -tank_look_around.x)
 			camera.rotate_object_local(Vector3(1, 0, 0), -tank_look_around.y)
 
@@ -913,10 +1005,7 @@ func _apply_camera_rotation(delta: float = 0.016) -> void:
 		position.x = base_position_x
 		position.z = base_position_z
 		
-	if GameManager.movement_type == GameManager.MovementType.TANK and not is_aiming_now and not is_grab_now:
-		rotate_object_local(Vector3(1, 0, 0), action_pitch)
-	else:
-		rotate_object_local(Vector3(1, 0, 0), -camera_rotation.y + action_pitch)
+	rotate_object_local(Vector3(1, 0, 0), -camera_rotation.y + action_pitch)
 
 	# Apply camera sway as a final additive tilt on the camera only (after all base rotation)
 	if camera_sway_offset.length_squared() > 0.000001:
@@ -924,18 +1013,26 @@ func _apply_camera_rotation(delta: float = 0.016) -> void:
 		rotate_object_local(Vector3(0, 1, 0), camera_sway_offset.x)
 	
 	# Dynamically push the camera's pivot UP when looking up or down to prevent the body from blocking the view!
-	var vertical_angle = camera_rotation.y
-	var current_look_up_lift = look_up_lift_amount
-	var current_look_down_lift = look_down_lift_amount
-	
-	if GameManager.movement_type == GameManager.MovementType.TANK and not is_aiming_now and not is_grab_now:
-		vertical_angle = tank_look_around.y
-		current_look_down_lift = tank_look_down_lift
+	var aim_lift_y: float = absf(camera_rotation.y) * (look_up_lift_amount if camera_rotation.y < 0.0 else look_down_lift_amount)
+	var tank_lift_y: float = 0.0
+	if GameManager.movement_type == GameManager.MovementType.TANK:
+		tank_lift_y = absf(tank_look_around.y) * (look_up_lift_amount if tank_look_around.y < 0.0 else tank_look_down_lift)
 		
-	if vertical_angle < 0.0: # Looking UP
-		position.y = base_position_y + action_offset_y + (abs(vertical_angle) * current_look_up_lift)
-	else: # Looking DOWN
-		position.y = base_position_y + action_offset_y + (abs(vertical_angle) * current_look_down_lift)
+	var pelvis_offset_y: float = _get_pelvis_ik_height_offset()
+	position.y = base_position_y + pelvis_offset_y + action_offset_y + aim_lift_y + tank_lift_y
+
+func _get_pelvis_ik_height_offset() -> float:
+	if not enable_pelvis_ik_height_sync or pelvis_ik_height_weight <= 0.0 or not is_instance_valid(character):
+		return 0.0
+	if not is_instance_valid(_cached_foot_ik):
+		var foot_ik: Variant = character.get("_foot_ik")
+		if foot_ik is SimpleFootIK and is_instance_valid(foot_ik):
+			_cached_foot_ik = foot_ik
+		else:
+			_cached_foot_ik = character.get_node_or_null("SimpleFootIK") as SimpleFootIK
+	if is_instance_valid(_cached_foot_ik):
+		return _cached_foot_ik.get_pelvis_offset_y() * pelvis_ik_height_weight
+	return 0.0
 
 func swap_camera_align()-> void:
 	match current_camera_align:

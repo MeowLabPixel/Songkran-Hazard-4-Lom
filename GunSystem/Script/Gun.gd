@@ -83,11 +83,22 @@ var air_at_shot: float = 0.0
 var is_firing: bool = false
 
 # Object Pooling & Exclude Cache
+@export var max_vfx_pool_size: int = 8
 var _shot_vfx_pool: Array[Node] = []
 var _muzzle_vfx_pool: Array[Node] = []
 var _hit_vfx_pool: Array[Node] = []
+var _shot_pool_idx: int = 0
+var _muzzle_pool_idx: int = 0
+var _hit_pool_idx: int = 0
 var _cached_player_rids: Array = []
 var _cached_player_node: Node = null
+
+func _exit_tree() -> void:
+	_shot_vfx_pool.clear()
+	_muzzle_vfx_pool.clear()
+	_hit_vfx_pool.clear()
+	_cached_player_rids.clear()
+	_cached_player_node = null
 
 static var _last_hit_frame: int = -1
 static var _hits_in_current_frame: int = 0
@@ -271,6 +282,18 @@ func apply_shot_feedback(shoot_pos: Vector3 = Vector3.ZERO) -> void:
 	# Trigger muzzle flash once per shot/burst
 	trigger_muzzle_vfx()
 
+func _schedule_pooled_vfx_hide(vfx_node: Node3D, delay: float) -> void:
+	if not is_instance_valid(vfx_node):
+		return
+	var gen: int = int(vfx_node.get_meta("_vfx_gen", 0)) + 1
+	vfx_node.set_meta("_vfx_gen", gen)
+	var tree := get_tree()
+	if tree:
+		tree.create_timer(delay).timeout.connect(func():
+			if is_instance_valid(vfx_node) and int(vfx_node.get_meta("_vfx_gen", 0)) == gen:
+				vfx_node.visible = false
+		)
+
 func trigger_muzzle_vfx() -> void:
 	if muzzle_vfx_scene and spawn_point:
 		var muzzle_vfx: Node3D = _get_pooled_muzzle_vfx()
@@ -281,13 +304,7 @@ func trigger_muzzle_vfx() -> void:
 			muzzle_vfx.scale = muzzle_scale
 			
 			_trigger_vfx_node(muzzle_vfx, muzzle_animation_name)
-			
-			var tree := get_tree()
-			if tree:
-				tree.create_timer(1.2).timeout.connect(func():
-					if is_instance_valid(muzzle_vfx):
-						muzzle_vfx.visible = false
-				)
+			_schedule_pooled_vfx_hide(muzzle_vfx, 1.2)
 
 func trigger_player_shoot_animation() -> void:
 	var p = _get_player_ref()
@@ -448,11 +465,7 @@ func _resolve_pellet_hit(cast_data: Dictionary, custom_damage: float = -1.0, is_
 			hit_vfx.scale = impact_scale
 			
 			_trigger_vfx_node(hit_vfx, impact_animation_name, is_crit, is_weakpoint)
-			
-			tree.create_timer(3.0).timeout.connect(func():
-				if is_instance_valid(hit_vfx):
-					hit_vfx.visible = false
-			)
+			_schedule_pooled_vfx_hide(hit_vfx, 3.0)
 
 func _trigger_vfx_node(vfx_node: Node, anim_name: String = "", is_crit: bool = false, is_weakpoint: bool = false) -> void:
 	if not vfx_node:
@@ -599,6 +612,9 @@ func _resolve_shotgun_hit_type(player: Node, target: Node, hit_pos: Vector3, bla
 	if blast_pellet_count >= sg.special_knockdown_min_pellets:
 		var max_special_range = sg.special_knockdown_max_range * sg.get_air_scale(sg.min_air_knockdown_range_multiplier)
 		if sg.special_knockdown_max_range <= 0.0 or min_dist <= max_special_range:
+			var is_focused: bool = ("focus_progress" in player and player.focus_progress >= 1.0) or ("focus_at_shot" in player and player.focus_at_shot >= 1.0)
+			if is_focused or is_super_active:
+				return "shotgun_takedown"
 			return "shotgun_special_takedown"
 	return ""
 
@@ -685,7 +701,8 @@ func _apply_damage_to_result(result: Dictionary, custom_damage: float = -1.0, is
 					"source": player,
 					"head_multiplier": head_mult,
 					"body_multiplier": body_mult,
-					"is_center_pellet": is_center
+					"is_center_pellet": is_center,
+					"is_shotgun": (self is ShotgunWaterGun)
 				})
 				
 				# Only trigger crit on the hit that delivered the lethal blow
@@ -759,7 +776,8 @@ func _apply_damage_to_result(result: Dictionary, custom_damage: float = -1.0, is
 			"source": player,
 			"head_multiplier": head_mult,
 			"body_multiplier": body_mult,
-			"is_center_pellet": is_center
+			"is_center_pellet": is_center,
+			"is_shotgun": (self is ShotgunWaterGun)
 		})
 		if not was_already_dead and ("last_hit_was_lethal" in node and node.last_hit_was_lethal):
 			result_data["is_crit"] = true
@@ -946,7 +964,13 @@ func _get_pooled_shot_vfx() -> Node:
 	for vfx in _shot_vfx_pool:
 		if is_instance_valid(vfx) and not vfx.visible:
 			return vfx
-			
+
+	if _shot_vfx_pool.size() >= maxi(max_vfx_pool_size, 1):
+		_shot_pool_idx = _shot_pool_idx % _shot_vfx_pool.size()
+		var reused = _shot_vfx_pool[_shot_pool_idx]
+		_shot_pool_idx = (_shot_pool_idx + 1) % _shot_vfx_pool.size()
+		return reused
+
 	if shot_vfx_scene:
 		var vfx = shot_vfx_scene.instantiate()
 		var tree := get_tree()
@@ -968,7 +992,13 @@ func _get_pooled_muzzle_vfx() -> Node3D:
 	for vfx in _muzzle_vfx_pool:
 		if is_instance_valid(vfx) and not vfx.visible:
 			return vfx as Node3D
-			
+
+	if _muzzle_vfx_pool.size() >= maxi(max_vfx_pool_size, 1):
+		_muzzle_pool_idx = _muzzle_pool_idx % _muzzle_vfx_pool.size()
+		var reused = _muzzle_vfx_pool[_muzzle_pool_idx]
+		_muzzle_pool_idx = (_muzzle_pool_idx + 1) % _muzzle_vfx_pool.size()
+		return reused as Node3D
+
 	if muzzle_vfx_scene:
 		var vfx = muzzle_vfx_scene.instantiate() as Node3D
 		var tree := get_tree()
@@ -990,9 +1020,17 @@ func _get_pooled_hit_vfx() -> Node3D:
 	for vfx in _hit_vfx_pool:
 		if is_instance_valid(vfx) and not vfx.visible:
 			return vfx as Node3D
-			
+
+	if _hit_vfx_pool.size() >= maxi(max_vfx_pool_size, 1):
+		_hit_pool_idx = _hit_pool_idx % _hit_vfx_pool.size()
+		var reused = _hit_vfx_pool[_hit_pool_idx]
+		_hit_pool_idx = (_hit_pool_idx + 1) % _hit_vfx_pool.size()
+		return reused as Node3D
+
 	if hit_vfx_scene:
 		var vfx = hit_vfx_scene.instantiate() as Node3D
+		if "auto_free_on_play" in vfx:
+			vfx.auto_free_on_play = false
 		var tree := get_tree()
 		if tree and tree.current_scene:
 			tree.current_scene.add_child(vfx)

@@ -10,8 +10,7 @@ var _target_y: float = 0.0
 func enter() -> void:
 	_timer = 0.0
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		_start_y = enemy.rotation.y
 		_target_y = _start_y + PI
 	print("[StateTurnBack] Turning 180°.")

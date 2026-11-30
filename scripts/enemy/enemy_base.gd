@@ -27,6 +27,7 @@ var _kill_registered: bool = false
 var last_hit_zone: String = "body"
 var attack_blocked: bool = false  # Set true to prevent this zombie from entering attack state
 var last_attack_time: float = -100.0
+var _last_rear_warning_time: float = -100.0
 
 # ─── Drop Table ────────────────────────────────────────────────────────────
 @export var drop_table: Array[Dictionary] = [
@@ -53,14 +54,18 @@ var guaranteed_grab_next_attack: bool = false
 var selected_attack_type: String = ""
 var last_normal_attack: String = ""
 
-# ─── Idle Transition Configuration (MMeleeZom) ──────────────────────────
+# ─── Idle Transition Configuration (MMeleeZom / FMeleeZom) ──────────────
 const PARAM_IDLE_TRANSITION_REQ := "parameters/Zombie Idle/Transition/transition_request"
-const DANCE_VARIANTS: Array[String] = ["Idle_dance1", "Idle_dance2", "Idle_dance3", "Idle_dance4"]
+const PARAM_IDLE_TRANSITION_CUR := "parameters/Zombie Idle/Transition/current_state"
+const DEFAULT_DANCE_VARIANTS: Array[String] = ["Idle_dance1", "Idle_dance2", "Idle_dance3", "Idle_dance4"]
 const COMBAT_IDLE: String = "Idle_combat"
+const MALE_DANCE_ORANGE: String = "Idle_dance4"
+const MALE_DANCE_BLUE: String = "Idle_dance3"
 
 var has_ever_hunted: bool = false
 var _current_idle_variant: String = ""
 var _assigned_dance: String = ""
+var _dance_variants: Array[String] = []
 var _has_idle_transition_cached: Variant = null
 var _idle_variant_request_id: int = 0
 
@@ -156,6 +161,36 @@ var _model_original_pos: Vector3 = Vector3.ZERO
 var _model_original_scale: Vector3 = Vector3.ONE
 var _has_stored_model_baseline: bool = false
 
+@export_group("Foot IK")
+@export var enable_foot_ik: bool = true
+@export var foot_ik_max_distance: float = 20.0
+var _foot_ik: SimpleFootIK = null
+
+# ─── Performance Distance LOD ──────────────────────────────────────────────
+@export_group("Performance LOD")
+@export var enable_distance_lod: bool = true
+@export var lod_near_distance: float = 28.0
+@export var lod_far_distance: float = 55.0
+@export var lod_mid_hitbox_interval: int = 3
+@export var lod_far_hitbox_interval: int = 8
+@export var lod_offscreen_anim_fade_duration: float = 0.6
+
+var _hitbox_zones: Array = []
+var _grab_hitboxes: Array = []
+var _nav_agent: NavigationAgent3D = null
+var _lean_modifier: SkeletonModifier3D = null
+var _head_look_modifier: SkeletonModifier3D = null
+var _hit_reaction_modifier: SkeletonModifier3D = null
+var _lod_tier: int = 0
+var _lod_check_timer: float = 0.0
+var _lod_phys_interval: int = 1
+var _lod_phys_tick: int = 0
+var _lod_proc_accum: float = 0.0
+var _vis_notifier: VisibleOnScreenNotifier3D = null
+var _is_on_screen: bool = true
+var _anim_tree_orig_callback_mode: AnimationMixer.AnimationCallbackModeProcess = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+var _offscreen_anim_fade: float = 0.0
+
 
 func _get_footstep_markers(anim_player: AnimationPlayer, anim_name: String) -> Array[float]:
 	var result: Array[float] = [0.5, 1.0]
@@ -196,6 +231,8 @@ func _find_anim_player() -> AnimationPlayer:
 
 # ─── Ready ─────────────────────────────────────────────────────────────────
 func _ready() -> void:
+	# Run after child EnemyStateMachine (_physics_process priority 0) so state velocity updates move on the same frame.
+	process_physics_priority = 1
 	if not face_controller:
 		face_controller = get_node_or_null("ZombieFaceController") as ZombieFaceController
 		if not face_controller:
@@ -218,6 +255,12 @@ func _ready() -> void:
 		_walk_markers = _get_footstep_markers(anim_player, anim_set.walk_anim)
 		_dead_walk_markers = _get_footstep_markers(anim_player, anim_set.dead_walk)
 	anim_tree = get_node_or_null("ZombieModel/AnimationTree") as AnimationTree
+	if not anim_tree:
+		anim_tree = get_node_or_null("AnimationTree") as AnimationTree
+	if anim_tree:
+		_anim_tree_orig_callback_mode = anim_tree.callback_mode_process
+	_setup_visibility_notifier()
+	_lod_check_timer = randf_range(0.0, 0.2)
 	
 	if anim_player and show_debug_label:
 		print("[EnemyBase] AnimationPlayer found: %s" % anim_player.get_path())
@@ -237,10 +280,12 @@ func _ready() -> void:
 	set_collision_mask_value(5, true)
 	# Set Mask 1 (value 1) to ensure zombies collide with the environment/floor
 	set_collision_mask_value(1, true)
+	floor_snap_length = maxf(floor_snap_length, 0.5)
 
 
 	# ── Navigation Avoidance Setup ─────────────────────────────────────────────
 	var nav = get_node_or_null("NavigationAgent3D") as NavigationAgent3D
+	_nav_agent = nav
 	if nav:
 		nav.avoidance_enabled = true
 		nav.radius = 0.5
@@ -248,7 +293,6 @@ func _ready() -> void:
 		nav.max_neighbors = 10
 		nav.max_speed = 3.0
 		nav.time_horizon_agents = 2.0 # They look 2 seconds ahead to steer earlier and smoother
-		nav.avoidance_enabled = true
 		nav.velocity_computed.connect(_on_nav_velocity_computed)
 		
 	# ── Procedural Animation Modifiers Setup ───────────────────────────────────
@@ -259,15 +303,18 @@ func _ready() -> void:
 		lean.enemy = self
 		lean.name = "EnemyLeanModifier"
 		skel.add_child(lean)
+		_lean_modifier = lean
 		
 		var head = EnemyHeadLookAt.new()
 		head.enemy = self
 		head.name = "EnemyHeadLookAt"
 		skel.add_child(head)
+		_head_look_modifier = head
 
 		var hit_react = EnemyHitReactionModifier.new()
 		hit_react.enemy = self
 		hit_react.name = "EnemyHitReactionModifier"
+		_hit_reaction_modifier = hit_react
 		
 		# Copy inspector adjustable settings
 		hit_react.head_stiffness = head_reaction_stiffness
@@ -309,6 +356,14 @@ func _ready() -> void:
 		hit_react.flipflop_blend_rot_speed = flipflop_blend_rot_speed
 		
 		skel.add_child(hit_react)
+
+		if enable_foot_ik:
+			_foot_ik = SimpleFootIK.new()
+			_foot_ik.name = "SimpleFootIK"
+			_foot_ik.walk_pelvis_bob_scale = 0.675
+			_foot_ik.walk_pelvis_bob_max = 0.0375
+			add_child(_foot_ik)
+			_foot_ik.setup(self, skel, hit_react)
 	
 	# Create debug label for state display
 	if show_debug_label:
@@ -335,6 +390,8 @@ func _ready() -> void:
 		if node and node is Area3D:
 			node.set_script(scale_fix_script)
 			node.set_physics_process(true)
+			if not _grab_hitboxes.has(node):
+				_grab_hitboxes.append(node)
 
 	# Cache all MeshInstance3Ds for shader effects
 	_find_meshes_recursive(self, _enemy_meshes)
@@ -362,9 +419,37 @@ func _disable_attack_hitboxes() -> void:
 
 # ─── HP / Damage ───────────────────────────────────────────────────────────
 func take_hit(hit_data: Dictionary) -> void:
+	_wake_from_lod()
 	last_hit_was_lethal = false
 	last_hit_entered_act1 = false
 	if is_defeated:
+		var def_hit_type: String = hit_data.get("hit_type", "")
+		if not visible or def_hit_type == "push":
+			return
+		var def_time_now = Time.get_ticks_msec() / 1000.0
+		if def_time_now - _last_voice_gethit_time >= 0.05:
+			_last_voice_gethit_time = def_time_now
+			play_takedown_launch_voiceline(true)
+			SoundManager.play_3d("zombie_melee_hit", self)
+		trigger_impact_sway(false)
+		var def_skel = _find_skeleton(self)
+		if def_skel:
+			var def_hit_mod = def_skel.get_node_or_null("EnemyHitReactionModifier")
+			if def_hit_mod and def_hit_mod.has_method("trigger_bone_juice"):
+				var def_zone = hit_data.get("hit_zone", "body")
+				if def_zone in ["head", "left_foot", "left_leg", "right_foot", "right_leg"]:
+					var def_hit_dir = hit_data.get("hit_direction", Vector3.ZERO)
+					if def_hit_dir == Vector3.ZERO:
+						var def_players = get_tree().get_nodes_in_group("player")
+						if def_players.size() > 0:
+							def_hit_dir = (hit_data.get("position", global_position) - def_players[0].global_position).normalized()
+						else:
+							def_hit_dir = -global_transform.basis.z
+					def_hit_mod.trigger_bone_juice(def_zone, def_hit_dir, 0.35, 1.15, 1.175, 0.0, 30.0)
+		if face_controller:
+			var def_hit_z = String(hit_data.get("hit_zone", "")).to_lower()
+			face_controller.notify_hit(2.0 if def_hit_z == "head" else 1.0)
+		enemy_hit.emit(hit_data)
 		return
 	has_ever_hunted = true
 	update_idle_variant()
@@ -529,6 +614,29 @@ func take_hit(hit_data: Dictionary) -> void:
 		else:
 			_trigger_defeat()
 
+var _shotgun_pellet_accum: int = 0
+var _shotgun_pellet_expire_msec: int = 0
+
+func reset_shotgun_pellet_accum() -> void:
+	_shotgun_pellet_accum = 0
+	_shotgun_pellet_expire_msec = 0
+
+func accumulate_shotgun_pellets(new_pellets: int, window_sec: float) -> int:
+	if is_defeated or current_hp <= 0:
+		reset_shotgun_pellet_accum()
+		return new_pellets
+	var curr_name: String = state_machine.current_state.name if (state_machine and state_machine.current_state) else ""
+	if curr_name in ["StateKnockdown", "StateGetUp", "StateDefeated", "StateTakedownable"]:
+		reset_shotgun_pellet_accum()
+		return new_pellets
+	var now: int = Time.get_ticks_msec()
+	var in_hit_anim: bool = curr_name in ["StateHit", "StateHitPush"]
+	if now > _shotgun_pellet_expire_msec and not in_hit_anim:
+		_shotgun_pellet_accum = 0
+	_shotgun_pellet_accum += new_pellets
+	_shotgun_pellet_expire_msec = now + int(maxf(window_sec, 0.0) * 1000.0)
+	return _shotgun_pellet_accum
+
 func _on_second_chance_triggered() -> void:
 	if show_debug_label:
 		print("[EnemyBase] Second chance triggered!")
@@ -536,6 +644,7 @@ func _on_second_chance_triggered() -> void:
 func _trigger_defeat() -> void:
 	if is_defeated:
 		return
+	reset_shotgun_pellet_accum()
 	is_defeated = true
 	is_takedown_defeat = false
 	_takedown_defeat_failsafe_timer = 0.0
@@ -639,7 +748,29 @@ func has_idle_transition_node() -> bool:
 		_has_idle_transition_cached = false
 		return false
 	_has_idle_transition_cached = (PARAM_IDLE_TRANSITION_REQ in anim_tree)
+	if _has_idle_transition_cached:
+		_cache_dance_variants()
 	return _has_idle_transition_cached
+
+func _cache_dance_variants() -> void:
+	_dance_variants.clear()
+	if anim_tree and anim_tree.tree_root is AnimationNodeStateMachine:
+		var root_sm := anim_tree.tree_root as AnimationNodeStateMachine
+		var idle_state_name: String = anim_set.idle if anim_set else "Zombie Idle"
+		if root_sm.has_node(idle_state_name):
+			var idle_node := root_sm.get_node(idle_state_name)
+			if idle_node is AnimationNodeBlendTree:
+				var bt := idle_node as AnimationNodeBlendTree
+				if bt.has_node("Transition"):
+					var trans := bt.get_node("Transition")
+					if trans is AnimationNodeTransition:
+						var trans_node := trans as AnimationNodeTransition
+						for i in range(trans_node.get_input_count()):
+							var input_name: String = String(trans_node.get_input_name(i))
+							if input_name != "" and input_name != COMBAT_IDLE:
+								_dance_variants.append(input_name)
+	if _dance_variants.is_empty():
+		_dance_variants = DEFAULT_DANCE_VARIANTS.duplicate()
 
 func update_idle_variant(force_repick: bool = false) -> void:
 	if not has_idle_transition_node():
@@ -667,10 +798,9 @@ func update_idle_variant(force_repick: bool = false) -> void:
 	if target_variant != "" and (target_variant != _current_idle_variant or force_repick):
 		_idle_variant_request_id += 1
 		var req_id: int = _idle_variant_request_id
-		if target_variant in DANCE_VARIANTS and _current_idle_variant != COMBAT_IDLE:
+		if target_variant in _dance_variants and _current_idle_variant != COMBAT_IDLE:
 			# Queue Idle_combat first via transition_request so AnimationTree blends into the dance cleanly.
-			_current_idle_variant = COMBAT_IDLE
-			anim_tree.set(PARAM_IDLE_TRANSITION_REQ, COMBAT_IDLE)
+			_apply_idle_transition(COMBAT_IDLE)
 			if show_debug_label:
 				print("[%s] Queueing idle via %s before %s" % [name, COMBAT_IDLE, target_variant])
 			var tree := get_tree()
@@ -681,28 +811,38 @@ func update_idle_variant(force_repick: bool = false) -> void:
 						return
 					if _life_id != life_id_snapshot or _idle_variant_request_id != req_id or is_defeated:
 						return
-					_current_idle_variant = target_variant
-					anim_tree.set(PARAM_IDLE_TRANSITION_REQ, target_variant)
+					_apply_idle_transition(target_variant)
 					if show_debug_label:
 						print("[%s] Transitioned idle to: %s" % [name, target_variant])
 				, CONNECT_ONE_SHOT)
 		else:
-			_current_idle_variant = target_variant
-			anim_tree.set(PARAM_IDLE_TRANSITION_REQ, target_variant)
+			_apply_idle_transition(target_variant)
 			if show_debug_label:
 				print("[%s] Transitioned idle to: %s" % [name, target_variant])
 
+func _apply_idle_transition(target_variant: String) -> void:
+	var cur_state := String(anim_tree.get(PARAM_IDLE_TRANSITION_CUR)) if PARAM_IDLE_TRANSITION_CUR in anim_tree else _current_idle_variant
+	var is_male_zom := _dance_variants.size() == 4 and not _dance_variants.has("Idle_dance5")
+	if is_male_zom and target_variant == COMBAT_IDLE and (_current_idle_variant == MALE_DANCE_ORANGE or cur_state == MALE_DANCE_ORANGE) and _dance_variants.has(MALE_DANCE_BLUE):
+		# MMeleeZom workaround: route Dance Orange -> Dance Blue -> Idle_combat immediately to avoid leg/back lean artifact
+		anim_tree.set(PARAM_IDLE_TRANSITION_REQ, MALE_DANCE_BLUE)
+		anim_tree.advance(0.0)
+	_current_idle_variant = target_variant
+	anim_tree.set(PARAM_IDLE_TRANSITION_REQ, target_variant)
+
 func _get_or_pick_dance(force_new: bool = false) -> String:
+	var pool: Array[String] = _dance_variants if not _dance_variants.is_empty() else DEFAULT_DANCE_VARIANTS
 	if force_new or _assigned_dance == "":
-		var candidates = DANCE_VARIANTS.filter(func(d): return d != _assigned_dance)
+		var candidates = pool.filter(func(d): return d != _assigned_dance)
 		if candidates.size() > 0:
 			_assigned_dance = candidates.pick_random()
 		else:
-			_assigned_dance = DANCE_VARIANTS.pick_random()
+			_assigned_dance = pool.pick_random()
 	return _assigned_dance
 
 func _on_state_changed(old_state: String, new_state: String) -> void:
 	if new_state in ["StateHunt", "StateAttack", "StateStun", "StateKnockdown", "StateHitPush", "StateTakedownable", "StateGetUp"]:
+		_wake_from_lod()
 		has_ever_hunted = true
 		EnemyRegistry.set_in_combat(self, true)
 		update_idle_variant()
@@ -954,8 +1094,8 @@ func _update_attack_prep_vfx() -> void:
 
 # ─── Navigation ────────────────────────────────────────────────────────────
 func _on_nav_velocity_computed(safe_velocity: Vector3) -> void:
-	# Only apply avoidance velocity when the zombie is actively hunting.
-	# All other states manage their own velocity and move_and_slide() calls.
+	# Only apply avoidance horizontal velocity when the zombie is actively hunting.
+	# EnemyBase._step_character_movement() runs gravity and move_and_slide().
 	if not state_machine or not state_machine.current_state:
 		return
 	if state_machine.current_state.name != "StateHunt":
@@ -963,50 +1103,282 @@ func _on_nav_velocity_computed(safe_velocity: Vector3) -> void:
 	if state_machine.current_state.is_movement_blocked():
 		return
 	
-	var current_y = velocity.y
-	
 	# Restrict physical movement strictly to the forward/backward direction they are currently facing
-	var forward_dir = -global_transform.basis.z.normalized()
+	var forward_dir := -global_transform.basis.z.normalized()
 	
 	# Determine if we are backing up/fleeing
-	var is_fleeing = false
+	var is_fleeing := false
 	var current_state = state_machine.current_state
 	if current_state.get("_is_fleeing") or current_state.get("_is_fleeing_grab"):
 		is_fleeing = true
 		
-	var move_vector = forward_dir
-	if is_fleeing:
-		move_vector = -forward_dir
-		
+	var move_vector := -forward_dir if is_fleeing else forward_dir
+
 	# Compute desired movement speed from safe_velocity without zeroing on lateral steering
-	var move_speed = safe_velocity.length()
-	var forward_dot = safe_velocity.dot(move_vector)
+	var move_speed := Vector2(safe_velocity.x, safe_velocity.z).length()
+	var forward_dot := safe_velocity.dot(move_vector)
 	if forward_dot < -0.2 and not is_fleeing:
 		move_speed = 0.0
-	var target_vel = move_vector * move_speed
-	
-	velocity = velocity.move_toward(target_vel, 8.0)
-	velocity.y = current_y
+	var target_vel := move_vector * move_speed
+
+	velocity.x = move_toward(velocity.x, target_vel.x, 8.0)
+	velocity.z = move_toward(velocity.z, target_vel.z, 8.0)
+
+# ─── Performance Distance LOD ──────────────────────────────────────────────
+func _setup_visibility_notifier() -> void:
+	_vis_notifier = get_node_or_null("LODVisibilityNotifier") as VisibleOnScreenNotifier3D
+	if not _vis_notifier:
+		for child in get_children():
+			if child is VisibleOnScreenNotifier3D:
+				_vis_notifier = child
+				break
+	if not _vis_notifier:
+		_vis_notifier = VisibleOnScreenNotifier3D.new()
+		_vis_notifier.name = "LODVisibilityNotifier"
+		_vis_notifier.aabb = AABB(Vector3(-0.6, 0.0, -0.6), Vector3(1.2, 2.1, 1.2))
+		add_child(_vis_notifier)
+	if not _vis_notifier.screen_entered.is_connected(_on_lod_screen_entered):
+		_vis_notifier.screen_entered.connect(_on_lod_screen_entered)
+	if not _vis_notifier.screen_exited.is_connected(_on_lod_screen_exited):
+		_vis_notifier.screen_exited.connect(_on_lod_screen_exited)
+	_is_on_screen = _vis_notifier.is_on_screen()
+
+
+func _is_visible_to_camera() -> bool:
+	if _vis_notifier and is_instance_valid(_vis_notifier):
+		return _vis_notifier.is_on_screen()
+	return _is_on_screen
+
+
+func _on_lod_screen_entered() -> void:
+	_is_on_screen = true
+	_restore_native_animation()
+
+
+func _on_lod_screen_exited() -> void:
+	_is_on_screen = false
+
+
+func _restore_native_animation() -> void:
+	_offscreen_anim_fade = 0.0
+	if anim_tree and is_instance_valid(anim_tree):
+		if anim_tree.callback_mode_process != _anim_tree_orig_callback_mode:
+			anim_tree.callback_mode_process = _anim_tree_orig_callback_mode
+		if not anim_tree.active:
+			anim_tree.active = true
+
+
+func _update_offscreen_animation_fade(delta: float) -> void:
+	if not anim_tree or not is_instance_valid(anim_tree):
+		return
+	if _is_visible_to_camera() or _lod_tier < 2 or is_defeated:
+		_restore_native_animation()
+		return
+
+	# Smoothly ramp animation speed down over lod_offscreen_anim_fade_duration when off-screen & far
+	if lod_offscreen_anim_fade_duration <= 0.01:
+		if anim_tree.active:
+			anim_tree.active = false
+		return
+
+	if _offscreen_anim_fade < 1.0:
+		_offscreen_anim_fade = minf(1.0, _offscreen_anim_fade + delta / lod_offscreen_anim_fade_duration)
+		if anim_tree.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			anim_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		if not anim_tree.active:
+			anim_tree.active = true
+		var speed_scale := 1.0 - _offscreen_anim_fade
+		if speed_scale > 0.02:
+			anim_tree.advance(delta * speed_scale)
+		if _offscreen_anim_fade >= 1.0:
+			anim_tree.active = false
+	elif anim_tree.active:
+		anim_tree.active = false
+
+
+func register_hitbox_zone(hz: Node) -> void:
+	if hz and not _hitbox_zones.has(hz):
+		_hitbox_zones.append(hz)
+		if hz.has_method("set_lod_sync"):
+			hz.set_lod_sync(true, _lod_phys_interval)
+
+
+func _wake_from_lod() -> void:
+	_restore_native_animation()
+	if _lod_tier != 0:
+		_apply_lod_tier(0)
+
+
+func _update_distance_lod(delta: float) -> void:
+	if not enable_distance_lod:
+		if _lod_tier != 0:
+			_apply_lod_tier(0)
+		_restore_native_animation()
+		return
+
+	_lod_check_timer -= delta
+	if _lod_check_timer > 0.0:
+		return
+	_lod_check_timer = 0.2
+
+	# Always stay at full LOD during active combat, hits, knockdowns, takedowns, or hunting
+	var state_name := state_machine.get_current_state_name() if state_machine else ""
+	if is_targeted_for_takedown or is_takedown_defeat \
+			or (state_name != "" and state_name != "StateIdle" and state_name != "StateDefeated"):
+		if _lod_tier != 0:
+			_apply_lod_tier(0)
+		_restore_native_animation()
+		return
+
+	var ref_pos := Vector3.ZERO
+	var has_ref := false
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if cam and is_instance_valid(cam):
+		ref_pos = cam.global_position
+		has_ref = true
+	elif current_target and is_instance_valid(current_target):
+		ref_pos = current_target.global_position
+		has_ref = true
+	if not has_ref:
+		return
+
+	var dist_sq := global_position.distance_squared_to(ref_pos)
+	var near_sq := lod_near_distance * lod_near_distance
+	var far_sq := lod_far_distance * lod_far_distance
+
+	var desired_tier := 0
+	if dist_sq > far_sq:
+		desired_tier = 2
+	elif dist_sq > near_sq:
+		desired_tier = 1
+
+	if desired_tier != _lod_tier:
+		_apply_lod_tier(desired_tier)
+
+
+func _apply_lod_tier(tier: int) -> void:
+	_lod_tier = tier
+	var interval := 1
+	var active_full := (tier == 0)
+	match tier:
+		0:
+			interval = 1
+			_restore_native_animation()
+			if face_controller and is_instance_valid(face_controller):
+				face_controller.set_process(true)
+		1:
+			interval = maxi(lod_mid_hitbox_interval, 2)
+			_restore_native_animation()
+			if face_controller and is_instance_valid(face_controller):
+				face_controller.set_process(false)
+		2:
+			interval = maxi(lod_far_hitbox_interval, 4)
+			if _is_visible_to_camera():
+				_restore_native_animation()
+			if face_controller and is_instance_valid(face_controller):
+				face_controller.set_process(false)
+
+	if _nav_agent and is_instance_valid(_nav_agent) and not is_defeated:
+		_nav_agent.avoidance_enabled = active_full
+	if _lean_modifier and is_instance_valid(_lean_modifier):
+		_lean_modifier.active = active_full
+	if _head_look_modifier and is_instance_valid(_head_look_modifier):
+		_head_look_modifier.active = active_full
+	if _hit_reaction_modifier and is_instance_valid(_hit_reaction_modifier):
+		_hit_reaction_modifier.active = active_full
+
+	_lod_phys_interval = interval
+	if interval == 1:
+		_lod_phys_tick = 0
+		_lod_proc_accum = 0.0
+	if state_machine and state_machine.has_method("set_physics_tick_interval"):
+		state_machine.set_physics_tick_interval(interval)
+	for hz in _hitbox_zones:
+		if is_instance_valid(hz) and hz.has_method("set_lod_sync"):
+			hz.set_lod_sync(true, interval)
+	for gh in _grab_hitboxes:
+		if is_instance_valid(gh) and gh.has_method("set_lod_sync"):
+			gh.set_lod_sync(interval)
+
+
+# ─── Movement & Grounding ─────────────────────────────────────────────────
+## Sets X/Z velocity while preserving vertical velocity for gravity/floor snapping.
+func set_horizontal_velocity(horizontal_vel: Vector3) -> void:
+	velocity.x = horizontal_vel.x
+	velocity.z = horizontal_vel.z
+
+
+func _step_character_movement(delta: float) -> void:
+	if is_defeated:
+		return
+	var grounded := is_on_floor()
+	var moving_horiz := (velocity.x * velocity.x + velocity.z * velocity.z) > 0.0001
+	if grounded and not moving_horiz:
+		velocity.y = 0.0
+		return
+	if grounded:
+		velocity.y = 0.0
+	else:
+		velocity.y += get_gravity().y * delta
 	move_and_slide()
+
+
+func _update_foot_ik_state() -> void:
+	if not _foot_ik or not is_instance_valid(_foot_ik):
+		return
+	var ik_allowed := enable_foot_ik and not is_defeated and _lod_tier == 0 and _is_visible_to_camera()
+	if ik_allowed and state_machine and state_machine.current_state:
+		var sname := state_machine.current_state.name
+		if sname in ["StateKnockdown", "StateTakedownable", "StateGetUp", "StateDefeated", "StateStun", "StateHitPush"]:
+			ik_allowed = false
+		elif sname == "StateAttack" and state_machine.is_holding_player():
+			ik_allowed = false
+	if ik_allowed and foot_ik_max_distance > 0.0:
+		var vp := get_viewport()
+		var cam := vp.get_camera_3d() if vp else null
+		if cam and is_instance_valid(cam):
+			if global_position.distance_squared_to(cam.global_position) > foot_ik_max_distance * foot_ik_max_distance:
+				ik_allowed = false
+	_foot_ik.set_ik_enabled(ik_allowed)
+
 
 # ─── Procedural Animation ──────────────────────────────────────────────────
 func _physics_process(delta: float) -> void:
+	_step_character_movement(delta)
+	_update_distance_lod(delta)
+	_update_offscreen_animation_fade(delta)
+	_update_foot_ik_state()
+
 	if is_takedown_defeat and not is_defeated:
 		_takedown_defeat_failsafe_timer += delta
 		if _takedown_defeat_failsafe_timer >= 3.0:
 			_takedown_defeat_failsafe_timer = 0.0
 			_trigger_defeat()
 
-	_update_act3_mesh_juice(delta)
-	_update_aura_overlays(delta)
-	_update_attack_prep_vfx()
-	_update_skeleton_tilt(delta)
-
-	
 	target_update_timer -= delta
 	if target_update_timer <= 0.0:
-		target_update_timer = randf_range(1.0, 2.0)
+		if _lod_tier == 2:
+			target_update_timer = randf_range(3.5, 5.0)
+		elif _lod_tier == 1:
+			target_update_timer = randf_range(2.0, 3.5)
+		else:
+			target_update_timer = randf_range(1.0, 2.0)
 		_update_target()
+
+	var proc_delta := delta
+	if _lod_phys_interval > 1:
+		_lod_proc_accum += delta
+		_lod_phys_tick += 1
+		if (_lod_phys_tick % _lod_phys_interval) != 0:
+			return
+		proc_delta = _lod_proc_accum
+		_lod_proc_accum = 0.0
+
+	_update_act3_mesh_juice(proc_delta)
+	_update_aura_overlays(proc_delta)
+	_update_attack_prep_vfx()
+	_update_skeleton_tilt(proc_delta)
 
 	# Process footstep sound logic based on animation play position and loaded markers
 	if not is_defeated:
@@ -1115,11 +1487,40 @@ func _update_skeleton_tilt(delta: float) -> void:
 	rig.rotation.z = lerp_angle(rig.rotation.z, target_z, delta * tilt_speed)
 
 func _find_skeleton(node: Node) -> Skeleton3D:
-	if node is Skeleton3D: return node
+	var candidates: Array[Skeleton3D] = []
+	_collect_skeletons(node, candidates)
+	var fallback: Skeleton3D = candidates[0] if not candidates.is_empty() else null
+
+	# Prefer a visible, skinned rig with DEF-foot.L (skips empty metarig and hidden rigs like GunZom's ZombieModel).
+	for skel in candidates:
+		var hidden_in_rig := false
+		var cur: Node = skel
+		while cur and cur != node:
+			if cur is Node3D and not (cur as Node3D).visible:
+				hidden_in_rig = true
+				break
+			cur = cur.get_parent()
+		if hidden_in_rig:
+			continue
+		var has_visible_mesh := false
+		for child in skel.get_children():
+			if child is MeshInstance3D and (child as MeshInstance3D).visible:
+				has_visible_mesh = true
+				break
+		if has_visible_mesh and skel.find_bone("DEF-foot.L") != -1:
+			return skel
+
+	for skel in candidates:
+		if skel.find_bone("DEF-foot.L") != -1:
+			return skel
+	return fallback
+
+
+func _collect_skeletons(node: Node, out: Array[Skeleton3D]) -> void:
+	if node is Skeleton3D:
+		out.append(node as Skeleton3D)
 	for child in node.get_children():
-		var result = _find_skeleton(child)
-		if result: return result
-	return null
+		_collect_skeletons(child, out)
 
 func trigger_impact_sway(is_takedown: bool) -> void:
 	var skeleton = _find_skeleton(self)
@@ -1163,6 +1564,7 @@ func reset_for_spawn() -> void:
 	last_hit_zone = "body"
 	attack_blocked = false
 	last_attack_time = -100.0
+	_last_rear_warning_time = -100.0
 	_last_voice_gethit_time = -100.0
 	_last_takedown_hit_time = -100.0
 	next_idle_offset = -1.0
@@ -1223,6 +1625,9 @@ func reset_for_spawn() -> void:
 		nav.avoidance_enabled = true
 		nav.set_velocity(Vector3.ZERO)
 
+	if _foot_ik and is_instance_valid(_foot_ik):
+		_foot_ik.reset()
+
 	# Reset bone modifiers
 	var skel = _find_skeleton(self)
 	if skel:
@@ -1246,10 +1651,14 @@ func reset_for_spawn() -> void:
 	if state_machine:
 		state_machine.initialize("StateIdle")
 
+	_wake_from_lod()
 	_disable_attack_hitboxes()
 	EnemyRegistry.register_enemy(self)
 
 func deactivate_for_pool() -> void:
+	_apply_lod_tier(2)
+	if _foot_ik and is_instance_valid(_foot_ik):
+		_foot_ik.reset()
 	EnemyRegistry.unregister_enemy(self)
 	# Release any attack token held
 	var token_mgr = get_node_or_null("/root/AttackTokenManager")
@@ -1392,7 +1801,47 @@ func _update_act3_mesh_juice(delta: float) -> void:
 				model_node.position = _model_original_pos
 
 
-func play_takedown_launch_voiceline() -> void:
-	if not is_defeated:
+func is_behind_player_view(front_arc_deg: float = 140.0) -> bool:
+	if not is_inside_tree():
+		return false
+	var target: Node3D = get_current_target()
+	if not is_instance_valid(target) or not target.is_in_group("player"):
+		return false
+	var view_forward: Vector3 = Vector3.ZERO
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam and is_instance_valid(cam):
+		view_forward = -cam.global_transform.basis.z
+	else:
+		view_forward = -target.global_transform.basis.z
+	view_forward.y = 0.0
+	if view_forward.length_squared() < 0.0001:
+		return false
+	view_forward = view_forward.normalized()
+	var to_enemy: Vector3 = global_position - target.global_position
+	to_enemy.y = 0.0
+	if to_enemy.length_squared() < 0.0001:
+		return false
+	var cos_half_arc: float = cos(deg_to_rad(clampf(front_arc_deg, 0.0, 360.0) * 0.5))
+	return view_forward.dot(to_enemy.normalized()) < cos_half_arc
+
+
+func trigger_rear_audio_warning(cooldown: float = 2.5) -> bool:
+	var time_now: float = Time.get_ticks_msec() / 1000.0
+	if time_now - _last_rear_warning_time < cooldown:
+		return false
+	_last_rear_warning_time = time_now
+	var event: String = "vo_zombie_m_melee_geeting" if voice_character == "Zombie Male" else "vo_zombie_f_melee_greeting"
+	SoundManager.play_3d(event, self, 0.0, -1.0, custom_pitch_scale, false, true)
+	if is_inside_tree():
+		var followers: Array = get_tree().get_nodes_in_group("Anchalee")
+		if not followers.is_empty():
+			var follower = followers[0]
+			if is_instance_valid(follower) and follower.has_method("try_warn_player_rear_threat"):
+				follower.try_warn_player_rear_threat(self)
+	return true
+
+
+func play_takedown_launch_voiceline(allow_defeated: bool = false) -> void:
+	if not is_defeated or allow_defeated:
 		var event_name = "vo_zombie_m_melee_gethit" if voice_character == "Zombie Male" else "vo_zombie_f_melee_gethit"
 		SoundManager.play_3d(event_name, self, 0.0, -1.0, custom_pitch_scale)

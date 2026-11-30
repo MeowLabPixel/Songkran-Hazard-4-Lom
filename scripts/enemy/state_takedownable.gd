@@ -4,7 +4,9 @@ extends EnemyState
 @export var takedown_window: float = 2.0
 @export var head_stun_duration: float = 2.0
 @export var foot_stun_duration: float = 3.0
+@export var shotgun_takedown_window_multiplier: float = 0.5
 @export var head_hit_move_speed: float = 2.0
+@export var head_hit_turn_speed: float = 7.0
 
 @export_group("Takedown Anticipation Settings")
 @export var enable_takedown_anticipation: bool = true                     ## Enable hit-stop, mesh pop, and squash & stretch in Act 2
@@ -20,7 +22,9 @@ var _act2_timer: float = 0.0
 var _act1_timer: float = 0.0
 var _in_act1: bool     = false
 var _act1_velocity: Vector3 = Vector3.ZERO
+var _act1_move_sign: float = 0.0
 var stun_type: String  = "head"
+var is_shotgun_triggered: bool = false
 var takedown_triggered: bool = false
 var _in_anticipation_phase: bool = false
 var _anticipation_timer: float = 0.0
@@ -33,8 +37,7 @@ func enter() -> void:
 	_anticipation_timer = 0.0
 	takedown_window = get_stun_duration()
 	if enemy:
-		enemy.velocity = Vector3.ZERO
-		enemy.move_and_slide()
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 	print("[StateTakedownable] TAKEDOWN-able! Type: %s (Duration: %.1fs)" % [stun_type, takedown_window])
 	_start_act1()
 
@@ -49,6 +52,7 @@ func _start_act1() -> void:
 	_anticipation_timer = 0.0
 	takedown_window = get_stun_duration()
 	_act1_velocity = Vector3.ZERO
+	_act1_move_sign = 0.0
 	var anim = enemy.anim_set.hit_reaction(stun_type)
 	
 	if stun_type == "head":
@@ -64,11 +68,13 @@ func _start_act1() -> void:
 				if enemy and enemy.anim_tree:
 					enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/hit_far", true)
 					enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/hit_close", false)
+				_act1_move_sign = 1.0
 				_act1_velocity = move_dir * head_hit_move_speed # Move forward
 			else:
 				if enemy and enemy.anim_tree:
 					enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/hit_far", false)
 					enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/hit_close", true)
+				_act1_move_sign = -1.0
 				_act1_velocity = -move_dir * head_hit_move_speed # Move backward
 	else:
 		# If it's a leg hit during get-up, we need the hit_getup condition to be true
@@ -84,11 +90,14 @@ func exit() -> void:
 	if stun_type == "head":
 		enemy.next_idle_offset = 6.5
 	stun_type = "head"
+	is_shotgun_triggered = false
 	takedown_triggered = false
 	_in_act1 = false
+	_act1_move_sign = 0.0
 	_in_anticipation_phase = false
 	_anticipation_timer = 0.0
 	if enemy:
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 		if enemy.anim_tree:
 			enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/hit_far", false)
 			enemy.anim_tree.set("parameters/hit/hit_takedown/conditions/hit_close", false)
@@ -102,8 +111,7 @@ func physics_update(delta: float) -> void:
 		if _in_anticipation_phase:
 			_anticipation_timer += delta
 			if enemy:
-				enemy.velocity = Vector3.ZERO
-				enemy.move_and_slide()
+				enemy.set_horizontal_velocity(Vector3.ZERO)
 			if _anticipation_timer >= anticipation_duration:
 				_in_anticipation_phase = false
 				var knockdown = state_machine._states.get("StateKnockdown")
@@ -131,22 +139,17 @@ func physics_update(delta: float) -> void:
 	var loop_anim = enemy.anim_set.stun_idle(stun_type)
 		
 	if _in_act1:
-		# Apply act1 velocity
+		# Smoothly rotate toward the player and align movement with current facing
 		if enemy and stun_type == "head":
+			if _act1_move_sign != 0.0:
+				_rotate_toward_player(delta)
+				var forward_dir := -enemy.global_transform.basis.z
+				forward_dir.y = 0.0
+				if forward_dir.length_squared() > 0.0001:
+					_act1_velocity = forward_dir.normalized() * (_act1_move_sign * head_hit_move_speed)
 			if enemy.is_on_wall():
 				_act1_velocity = Vector3.ZERO
-			enemy.velocity = _act1_velocity
-			enemy.move_and_slide()
-			
-			# Face the player while moving
-			if _act1_velocity.length() > 0.01:
-				var players = enemy.get_tree().get_nodes_in_group("player")
-				if players.size() > 0:
-					var to_player = players[0].global_position - enemy.global_position
-					to_player.y = 0.0
-					if to_player.length() > 0.01:
-						var target_y = atan2(-to_player.x, -to_player.z)
-						enemy.rotation.y = lerp_angle(enemy.rotation.y, target_y, 10.0 * delta)
+			enemy.set_horizontal_velocity(_act1_velocity)
 						
 		_act1_timer += delta
 		# Wait for the AnimationTree to automatically transition to Act 2
@@ -158,9 +161,10 @@ func physics_update(delta: float) -> void:
 			_in_act1 = false
 			_act2_timer = 0.0
 			if enemy:
-				enemy.velocity = Vector3.ZERO
-				enemy.move_and_slide()
+				enemy.set_horizontal_velocity(Vector3.ZERO)
 	else:
+		if enemy and stun_type == "head" and _act1_move_sign != 0.0:
+			_rotate_toward_player(delta, true)
 		if enemy and enemy.anim_tree:
 			if "parameters/hit/Getup_End/conditions/act2_skip" in enemy.anim_tree:
 				enemy.anim_tree.set("parameters/hit/Getup_End/conditions/act2_skip", true)
@@ -174,10 +178,29 @@ func physics_update(delta: float) -> void:
 				hunt.trigger_stun_recovery = true
 			state_machine.transition_to("StateHunt")
 
+func _rotate_toward_player(delta: float, stop_when_aligned: bool = false) -> void:
+	if not enemy or not enemy.is_inside_tree():
+		return
+	var players := enemy.get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var to_player: Vector3 = players[0].global_position - enemy.global_position
+	to_player.y = 0.0
+	if to_player.length_squared() <= 0.0001:
+		return
+	var target_y: float = atan2(-to_player.x, -to_player.z)
+	if stop_when_aligned and absf(angle_difference(enemy.rotation.y, target_y)) <= 0.02:
+		enemy.rotation.y = target_y
+		_act1_move_sign = 0.0
+		return
+	var weight: float = 1.0 - exp(-head_hit_turn_speed * delta)
+	enemy.rotation.y = lerp_angle(enemy.rotation.y, target_y, weight)
+
 func get_stun_duration() -> float:
-	if stun_type == "head":
-		return head_stun_duration
-	return foot_stun_duration
+	var base := head_stun_duration if stun_type == "head" else foot_stun_duration
+	if is_shotgun_triggered:
+		return base * shotgun_takedown_window_multiplier
+	return base
 
 func get_elapsed_time() -> float:
 	return _act1_timer + _act2_timer

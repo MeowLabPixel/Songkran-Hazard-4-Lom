@@ -183,6 +183,7 @@ const COMBO_WINDOW: float = 7.0 # seconds to chain kills
 
 # Spawner registration helper
 var registered_spawners: Array = []
+var _tracked_scene: Node = null
 
 
 func save_settings() -> void:
@@ -304,9 +305,18 @@ func reset_game() -> void:
 	# Clear gameplay singletons and object pools
 	if has_node("/root/ItemManager"):
 		get_node("/root/ItemManager").reset()
+	cleanup_scene_resources()
+
+func cleanup_scene_resources() -> void:
 	if has_node("/root/EnemyPool"):
 		get_node("/root/EnemyPool").clear_pools()
 	ItemPickup.clear_pool()
+	StateHunt.clear_sprinting_enemies()
+	BuildingPathPCG.clear_static_batch_cache()
+	if has_node("/root/SoundManager"):
+		var sm = get_node("/root/SoundManager")
+		if sm and sm.has_method("prune_for_scene_change"):
+			sm.prune_for_scene_change()
 	if has_node("/root/EnemyRegistry"):
 		var reg = get_node("/root/EnemyRegistry")
 		if reg and "_active_enemies" in reg:
@@ -315,6 +325,20 @@ func reset_game() -> void:
 			reg._combat_enemies.clear()
 	if has_node("/root/AttackTokenManager"):
 		get_node("/root/AttackTokenManager")._clear_all_tokens()
+
+func _track_current_scene_cleanup() -> void:
+	var tree := get_tree()
+	if not tree:
+		return
+	var cs := tree.current_scene
+	if cs != null and cs != _tracked_scene:
+		_tracked_scene = cs
+		if not cs.tree_exiting.is_connected(_on_tracked_scene_exiting):
+			cs.tree_exiting.connect(_on_tracked_scene_exiting, CONNECT_ONE_SHOT)
+
+func _on_tracked_scene_exiting() -> void:
+	_tracked_scene = null
+	cleanup_scene_resources()
 
 func register_spawner(spawner) -> void:
 	if not registered_spawners.has(spawner):
@@ -346,6 +370,8 @@ func _initialize_total_enemies() -> void:
 
 func _process(delta: float) -> void:
 	_update_perf_overlay(delta)
+
+	_track_current_scene_cleanup()
 
 	# Auto-start game if launched directly into world scene in editor/debug mode
 	if not is_game_active and not is_game_ended:

@@ -6,6 +6,12 @@ var _pump_cooldown_timer: float = 0.2
 var qte_hud = null
 var _time_in_state: float = 0.0
 var _is_superpump_active: bool = false
+var _shotgun_anim_target: String = "Reload_Shotgun"
+var _shotgun_sync_pending: bool = false
+var _default_superpump_shotgun_scale: float = -1.0
+var _waiting_shotgun_anim_finish: bool = false
+var _shotgun_finish_failsafe_timer: float = 0.0
+var _queued_shotgun_reload: bool = false
 
 @export_group("QTE Customization")
 @export var block_movement_during_qte: bool = true
@@ -21,9 +27,10 @@ var _is_superpump_active: bool = false
 
 @export_group("Shotgun Reload Customization")
 @export var shotgun_hold_duration: float = 0.7
-@export var shotgun_qte_window: float = 0.2
+@export var shotgun_qte_window: float = 0.12
 @export var shotgun_normal_air_gain: float = 30.0
 @export var shotgun_qte_air_gain: float = 40.0
+@export_range(0.0, 0.5, 0.01) var shotgun_normal_pump_shake_max: float = 0.22
 
 func _is_pistol(gun) -> bool:
 	return gun != null and (gun.gun_name == "Water pistol" or (owner.gun_controller and owner.gun_controller.current_gun_index == 0))
@@ -34,6 +41,7 @@ func _is_shotgun(gun) -> bool:
 func _enter() -> void:
 	_exited = false
 	_time_in_state = 0.0
+	owner.is_shotgun_reload_queued = false
 	stop_moving()
 	owner.is_aimming = false
 	owner.aim_bone_on(false)
@@ -122,6 +130,8 @@ func _enter() -> void:
 			
 			if not qte_hud.qte_hit.is_connected(_on_qte_hit):
 				qte_hud.qte_hit.connect(_on_qte_hit)
+			if qte_hud.has_signal("shotgun_full_reload_completed") and not qte_hud.shotgun_full_reload_completed.is_connected(_on_shotgun_full_reload_completed):
+				qte_hud.shotgun_full_reload_completed.connect(_on_shotgun_full_reload_completed)
 			if not qte_hud.finished.is_connected(_on_reload_finished):
 				qte_hud.finished.connect(_on_reload_finished)
 			if not qte_hud.cancelled.is_connected(_on_reload_cancelled):
@@ -134,28 +144,75 @@ func _enter() -> void:
 			qte_hud.start_shotgun(gun.air, gun.max_air)
 		
 		# Travel to main Reload state with smooth crossfade
+		if owner.anim and _default_superpump_shotgun_scale < 0.0:
+			var ts_val = owner.anim.get("parameters/Main/Reload/SuperPump_Shotgun/TimeScale/scale")
+			_default_superpump_shotgun_scale = float(ts_val) if (typeof(ts_val) in [TYPE_FLOAT, TYPE_INT] and float(ts_val) > 0.0) else 0.8
+		if owner.anim:
+			owner.anim.set("parameters/Main/Reload/SuperPump_Shotgun/TimeScale/scale", _default_superpump_shotgun_scale)
+
 		var main_pb = owner.anim.get(owner.anim_playback)
-		if main_pb:
+		var main_in_reload: bool = main_pb != null and String(main_pb.get_current_node()) == "Reload"
+		if main_pb and not main_in_reload:
 			main_pb.travel("Reload")
 		
-		owner.anim.set("parameters/Main/Reload/Reload_Shotgun/TimeScale/scale", 1.0)
-		owner.anim.set("parameters/Main/Reload/SuperPump_Shotgun/TimeScale/scale", 0.8)
-		
 		_is_superpump_active = (gun.air >= gun.max_air)
-		var target_shotgun_reload = "SuperPump_Shotgun" if _is_superpump_active else "Reload_Shotgun"
+		_shotgun_anim_target = "Reload_Shotgun"
+		_waiting_shotgun_anim_finish = false
+		_shotgun_finish_failsafe_timer = 0.0
+		_queued_shotgun_reload = false
 		var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
-		if sub_pb:
-			sub_pb.start(target_shotgun_reload)
-		
-		if owner.anim:
-			owner.anim.advance(0.0)
+		var cur_sub: String = String(sub_pb.get_current_node()) if sub_pb else ""
+		if main_in_reload:
+			_shotgun_sync_pending = false
 			if sub_pb:
-				sub_pb.start(target_shotgun_reload)
+				if cur_sub == "Reload_Shotgun":
+					pass
+				elif cur_sub == "Reload_Shotgun_Quick":
+					sub_pb.travel("Reload_Shotgun")
+				else:
+					sub_pb.start("Reload_Shotgun", true)
+		else:
+			_shotgun_sync_pending = true
+			if sub_pb:
+				sub_pb.start("Reload_Shotgun", true)
+			if owner.anim:
+				owner.anim.advance(0.0)
+				if sub_pb:
+					sub_pb.start("Reload_Shotgun", true)
 	else:
 		reloading()
 
+func _get_lean_modifier():
+	if not is_instance_valid(owner):
+		return null
+	var skel = owner.skeleton if ("skeleton" in owner and owner.skeleton) else owner.get_node_or_null("Re4Lom Base Rig/rig/Skeleton3D")
+	return skel.get_node_or_null("SpineLeanModifier") if is_instance_valid(skel) else null
+
+func _set_superpump_arm_shake(intensity: float) -> void:
+	var lean_mod = _get_lean_modifier()
+	if lean_mod and "superpump_shake_intensity" in lean_mod:
+		lean_mod.superpump_shake_intensity = clampf(intensity, 0.0, 1.0)
+
+func _play_shotgun_quick(speed: float) -> void:
+	if _exited or not is_instance_valid(owner) or not is_instance_valid(owner.anim):
+		return
+	_shotgun_sync_pending = false
+	_shotgun_anim_target = "Reload_Shotgun_Quick"
+	owner.anim.set("parameters/Main/Reload/Reload_Shotgun_Quick/TimeScale/scale", speed)
+	var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
+	if sub_pb:
+		var cur := String(sub_pb.get_current_node())
+		if cur == "" or cur == "End":
+			sub_pb.start("Reload_Shotgun_Quick", true)
+		else:
+			sub_pb.travel("Reload_Shotgun_Quick", true)
+
 func _exit() -> void:
 	_exited = true
+	_shotgun_sync_pending = false
+	_waiting_shotgun_anim_finish = false
+	_queued_shotgun_reload = false
+	_set_superpump_arm_shake(0.0)
 	var was_superpump = false
 	if is_instance_valid(qte_hud):
 		_disconnect_qte_signals()
@@ -163,7 +220,7 @@ func _exit() -> void:
 		qte_hud = null
 	else:
 		var hud = get_tree().get_first_node_in_group("reload_qte_hud") if get_tree() else null
-		if is_instance_valid(hud) and hud.visible:
+		if is_instance_valid(hud) and hud.visible and not (hud.resolved and hud.failed):
 			hud.cancel()
 	if is_instance_valid(owner):
 		owner.superpump_cooldown = 0.0
@@ -173,6 +230,12 @@ func _exit() -> void:
 			owner.anim.set("parameters/Main/Reload/Reload/TimeScale/scale", 1.0)
 			owner.anim.set("parameters/Main/Reload/Reload 2/TimeScale/scale", 1.0)
 			owner.anim.set("parameters/Main/Reload/Reload_Quick/TimeScale/scale", 1.5)
+			var exit_sub_pb = owner.anim.get("parameters/Main/Reload/playback")
+			if exit_sub_pb and String(exit_sub_pb.get_current_node()) == "SuperPump_Shotgun":
+				var ex_len: float = exit_sub_pb.get_current_length()
+				var ex_pos: float = exit_sub_pb.get_current_play_position()
+				if ex_len > 0.0 and ex_pos >= ex_len - 0.18:
+					owner.anim.set("parameters/Main/Reload/SuperPump_Shotgun/TimeScale/scale", 0.1)
 			
 		# Transition camera out of aim mode if we are not aiming
 		if not owner.is_aimming:
@@ -195,16 +258,53 @@ func _update(_delta: float) -> void:
 		
 	var current_gun = owner.gun_controller.current_gun if owner.gun_controller else null
 	if _is_shotgun(current_gun) and owner.anim:
+		var main_pb = owner.anim.get(owner.anim_playback)
+		if main_pb and String(main_pb.get_current_node()) != "Reload":
+			main_pb.travel("Reload")
 		var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
 		if sub_pb:
-			var target_node = "SuperPump_Shotgun" if _is_superpump_active else "Reload_Shotgun"
 			var cur_node = String(sub_pb.get_current_node())
-			if cur_node != target_node and cur_node != "End":
-				sub_pb.start(target_node)
+			if _shotgun_sync_pending:
+				if cur_node in ["", "End", "Reload", "Reload_Quick", "SuperPump", "SuperPump_Shotgun"]:
+					sub_pb.start("Reload_Shotgun", true)
+				elif cur_node == "Reload_Shotgun_Quick":
+					sub_pb.travel("Reload_Shotgun")
+				if main_pb and String(main_pb.get_current_node()) == "Reload" and String(sub_pb.get_current_node()) == "Reload_Shotgun":
+					_shotgun_sync_pending = false
+			elif cur_node == "End":
+				sub_pb.start("Reload_Shotgun", true)
+			elif cur_node in ["", "Reload", "Reload_Quick", "SuperPump"]:
+				sub_pb.start(_shotgun_anim_target, true)
+		if _is_superpump_active and is_instance_valid(qte_hud) and qte_hud.mode == "superpump" and not qte_hud.resolved and not qte_hud.failed:
+			_set_superpump_arm_shake(lerpf(0.12, 1.0, pow(qte_hud.get_superpump_progress(), 1.45)))
+		elif is_instance_valid(qte_hud) and qte_hud.mode == "shotgun_qte" and not qte_hud.resolved and not qte_hud.failed and qte_hud.current_progress > 0.0:
+			_set_superpump_arm_shake(lerpf(0.04, shotgun_normal_pump_shake_max, pow(qte_hud.current_progress, 1.45)))
+		else:
+			_set_superpump_arm_shake(0.0)
+
+		if _waiting_shotgun_anim_finish:
+			_shotgun_finish_failsafe_timer += _delta
+			var done := _shotgun_finish_failsafe_timer >= 1.2
+			if not done and sub_pb:
+				var cur_wait := String(sub_pb.get_current_node())
+				if cur_wait != _shotgun_anim_target:
+					done = true
+				else:
+					var play_len: float = sub_pb.get_current_length()
+					var play_pos: float = sub_pb.get_current_play_position()
+					var exit_margin: float = 0.20 if _shotgun_anim_target == "SuperPump_Shotgun" else 0.05
+					if play_len > 0.0 and play_pos >= play_len - exit_margin:
+						done = true
+			if done:
+				_waiting_shotgun_anim_finish = false
+				_evaluate_queued_exit()
+				return
+	else:
+		_set_superpump_arm_shake(0.0)
 		
 	# QoL: Aim cancels reload (unless blocked by setting and within 0.3s guard)
 	if Input.is_action_just_pressed("aim"):
-		var is_active_qte = is_instance_valid(qte_hud) and (qte_hud.mode == "qte" or qte_hud.mode == "shotgun_qte")
+		var is_active_qte = is_instance_valid(qte_hud) and qte_hud.mode in ["qte", "shotgun_qte", "superpump"]
 		if is_active_qte:
 			if can_cancel_qte_via_aim and _time_in_state >= 0.3:
 				owner.is_aimming = true
@@ -271,11 +371,19 @@ func _update(_delta: float) -> void:
 func _state_input(_event: InputEvent) -> void:
 	var gun = owner.gun_controller.current_gun
 	if _is_shotgun(gun):
-		if is_instance_valid(qte_hud) and qte_hud.resolved and Input.is_action_just_pressed("Reload"):
-			gun.air = qte_hud.resolved_air
-			if not (gun.is_super_active and gun.air >= gun.max_air):
-				get_viewport().set_input_as_handled()
-				_enter()
+		if Input.is_action_just_pressed("Reload"):
+			if (is_instance_valid(qte_hud) and qte_hud.resolved and not qte_hud.failed) or _waiting_shotgun_anim_finish:
+				if is_instance_valid(qte_hud):
+					gun.air = qte_hud.resolved_air
+				if not (gun.is_super_active and gun.air >= gun.max_air):
+					_waiting_shotgun_anim_finish = false
+					_queued_shotgun_reload = false
+					get_viewport().set_input_as_handled()
+					_enter()
+			elif is_instance_valid(qte_hud) and qte_hud.resolved and qte_hud.failed:
+				if not (gun.is_super_active and gun.air >= gun.max_air):
+					_queued_shotgun_reload = true
+					get_viewport().set_input_as_handled()
 		return
 	if _is_pistol(gun):
 		# Let the QTE HUD handle input for the pistol
@@ -349,12 +457,20 @@ func _on_qte_hit() -> void:
 		SoundManager.play_2d("watergun_pistol_reload")
 		
 	if _is_shotgun(gun):
+		_play_shotgun_quick(1.5)
 		return
 		
 	# Travel to Reload_Quick in animation tree (pistol only)
 	var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
 	if sub_pb:
 		sub_pb.travel("Reload_Quick")
+
+func _on_shotgun_full_reload_completed() -> void:
+	if _exited:
+		return
+	var gun = owner.gun_controller.current_gun if owner.gun_controller else null
+	if _is_shotgun(gun):
+		_play_shotgun_quick(1.2)
 
 func _on_superpump_started() -> void:
 	if _exited:
@@ -363,11 +479,13 @@ func _on_superpump_started() -> void:
 	var gun = owner.gun_controller.current_gun if owner.gun_controller else null
 	var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
 	if _is_shotgun(gun):
+		_shotgun_anim_target = "Reload_Shotgun"
 		if sub_pb:
-			if sub_pb.get_current_node() == "End" or sub_pb.get_current_node() == "":
-				sub_pb.start("SuperPump_Shotgun")
-			else:
-				sub_pb.travel("SuperPump_Shotgun")
+			var cur := String(sub_pb.get_current_node())
+			if cur == "End" or cur == "":
+				sub_pb.start("Reload_Shotgun")
+			elif cur != "Reload_Shotgun":
+				sub_pb.travel("Reload_Shotgun")
 		return
 	if sub_pb:
 		if sub_pb.get_current_node() == "End" or sub_pb.get_current_node() == "":
@@ -381,7 +499,12 @@ func _on_superpump_started() -> void:
 func _on_superpump_completed() -> void:
 	if _exited:
 		return
+	_set_superpump_arm_shake(0.0)
 	var gun = owner.gun_controller.current_gun if owner.gun_controller else null
+	if _is_shotgun(gun):
+		var lean_mod = _get_lean_modifier()
+		if lean_mod and lean_mod.has_method("trigger_superpump_release_pop"):
+			lean_mod.trigger_superpump_release_pop()
 	if gun:
 		if _is_shotgun(gun):
 			gun.air = gun.max_air
@@ -395,9 +518,17 @@ func _on_superpump_completed() -> void:
 			gun.super_timer = 5.0
 	if is_instance_valid(owner) and is_instance_valid(owner.anim):
 		if _is_shotgun(gun):
+			_shotgun_sync_pending = false
+			_shotgun_anim_target = "SuperPump_Shotgun"
+			if _default_superpump_shotgun_scale > 0.0:
+				owner.anim.set("parameters/Main/Reload/SuperPump_Shotgun/TimeScale/scale", _default_superpump_shotgun_scale)
 			var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
-			if sub_pb and sub_pb.get_current_node() != "SuperPump_Shotgun":
-				sub_pb.start("SuperPump_Shotgun")
+			if sub_pb:
+				var cur := String(sub_pb.get_current_node())
+				if cur == "" or cur == "End" or cur == "SuperPump_Shotgun":
+					sub_pb.start("SuperPump_Shotgun", true)
+				else:
+					sub_pb.travel("SuperPump_Shotgun", true)
 			return
 		var sub_pb = owner.anim.get("parameters/Main/Reload/playback")
 		if sub_pb and sub_pb.get_current_node() != "SuperPump":
@@ -412,6 +543,11 @@ func _on_superpump_completed() -> void:
 func _on_reload_finished(final_air: float, super_activated: bool) -> void:
 	if _exited:
 		return
+	_set_superpump_arm_shake(0.0)
+	if is_instance_valid(qte_hud) and qte_hud.failed:
+		var lean_mod = _get_lean_modifier()
+		if lean_mod and lean_mod.has_method("trigger_reload_fail_shake"):
+			lean_mod.trigger_reload_fail_shake()
 		
 	var gun = owner.gun_controller.current_gun
 	if gun:
@@ -432,12 +568,23 @@ func _on_reload_finished(final_air: float, super_activated: bool) -> void:
 	_disconnect_qte_signals()
 	qte_hud = null
 	
+	if _is_shotgun(gun) and _queued_shotgun_reload and not (gun.is_super_active and gun.air >= gun.max_air):
+		_queued_shotgun_reload = false
+		_enter()
+		return
+
+	if _is_shotgun(gun) and _shotgun_anim_target in ["Reload_Shotgun_Quick", "SuperPump_Shotgun"]:
+		_waiting_shotgun_anim_finish = true
+		_shotgun_finish_failsafe_timer = 0.0
+		return
+
 	# Transition back using queued exit check
 	_evaluate_queued_exit()
 
 func _on_reload_cancelled() -> void:
 	if _exited:
 		return
+	_set_superpump_arm_shake(0.0)
 	_disconnect_qte_signals()
 	qte_hud = null
 	
@@ -447,6 +594,8 @@ func _disconnect_qte_signals() -> void:
 	if is_instance_valid(qte_hud):
 		if qte_hud.qte_hit.is_connected(_on_qte_hit):
 			qte_hud.qte_hit.disconnect(_on_qte_hit)
+		if qte_hud.has_signal("shotgun_full_reload_completed") and qte_hud.shotgun_full_reload_completed.is_connected(_on_shotgun_full_reload_completed):
+			qte_hud.shotgun_full_reload_completed.disconnect(_on_shotgun_full_reload_completed)
 		if qte_hud.finished.is_connected(_on_reload_finished):
 			qte_hud.finished.disconnect(_on_reload_finished)
 		if qte_hud.cancelled.is_connected(_on_reload_cancelled):

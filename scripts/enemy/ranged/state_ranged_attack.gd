@@ -37,6 +37,8 @@ func enter() -> void:
 	_timer        = 0.0
 	_damage_dealt = false
 	_anim_done    = false
+	if enemy:
+		enemy.set_horizontal_velocity(Vector3.ZERO)
 
 	# Show/hide gun model based on type
 	if gun_model:

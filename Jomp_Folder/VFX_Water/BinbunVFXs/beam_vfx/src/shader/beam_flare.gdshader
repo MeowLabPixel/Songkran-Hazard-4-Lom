@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, depth_prepass_alpha;
+render_mode unshaded, depth_prepass_alpha, cull_disabled;
 
 group_uniforms Noise;
 uniform sampler2D noise_texture;

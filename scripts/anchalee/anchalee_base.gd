@@ -18,6 +18,8 @@ signal player_exited_friend_area()
 @onready var rig: Node3D = $AnchaleeModel/rig_002
 var anim_player: AnimationPlayer = null  # assigned at runtime once model is finalized
 var lean_modifier: AnchaleeLeanModifier = null
+@export var enable_foot_ik: bool = true
+var _foot_ik: SimpleFootIK = null
 
 # ─── Health & Face Controller ──────────────────────────────────────────────
 @export var face_controller: AnchaleeFaceController
@@ -135,6 +137,14 @@ var trigger_post_getup_jink: bool = false
 @export var reaction_chance_evade: float = 0.40
 # The remaining percentage will be used for "back_up"
 
+@export_group("Rear Threat Warning")
+@export var enable_rear_threat_warning_vo: bool = true
+@export var rear_warning_voiceline_event: String = "vo_anchalee_player_gethit"
+@export var rear_warning_cooldown: float = 6.0
+@export var rear_warning_detect_range: float = 3.5
+@export var rear_warning_max_player_distance: float = 12.0
+var _rear_warning_cooldown_timer: float = 0.0
+
 func start_duck_cooldown() -> void:
 	duck_cooldown_timer = duck_cooldown_duration
 
@@ -206,6 +216,11 @@ func _ready() -> void:
 		lean.name = "AnchaleeLeanModifier"
 		skel.add_child(lean)
 		lean_modifier = lean
+		if enable_foot_ik:
+			_foot_ik = SimpleFootIK.new()
+			_foot_ik.name = "SimpleFootIK"
+			add_child(_foot_ik)
+			_foot_ik.setup(self, skel, lean)
 
 		# Setup Head Look-At IK (1:1 with Player system)
 		var hl = skel.get_node_or_null("HeadLookAt") as LookAtModifier3D
@@ -308,7 +323,8 @@ func take_damage(amount: int, arg2: Variant = {}, attacker: Node3D = null) -> vo
 
 ## Called by player gun/bullets (friendly fire)
 func take_hit(hit_data: Dictionary) -> void:
-	if is_dead: return
+	if is_dead:
+		return
 	var amount = hit_data.get("damage", 10)
 	
 	if get_tree().root.has_node("GameManager"):
@@ -471,8 +487,19 @@ func _physics_process(delta: float) -> void:
 			
 	if duck_cooldown_timer > 0.0:
 		duck_cooldown_timer -= delta
+
+	if _rear_warning_cooldown_timer > 0.0:
+		_rear_warning_cooldown_timer -= delta
 			
-	if is_dead: return
+	if is_dead:
+		if _foot_ik and is_instance_valid(_foot_ik):
+			_foot_ik.set_ik_enabled(false)
+		return
+
+	if enable_rear_threat_warning_vo and _rear_warning_cooldown_timer <= 0.0:
+		var rear_threat_vo = get_rear_threat_behind_player(rear_warning_detect_range)
+		if rear_threat_vo:
+			try_warn_player_rear_threat(rear_threat_vo)
 	
 	if nav_agent:
 		nav_agent.target_desired_distance = get_effective_follow_stop_distance()
@@ -545,6 +572,9 @@ func _physics_process(delta: float) -> void:
 
 	# Manage collision shape size based on ducking state
 	var current_state_name = state_machine.get_current_state_name() if state_machine else ""
+	if _foot_ik and is_instance_valid(_foot_ik):
+		var ik_allowed := enable_foot_ik and not is_dead and not (current_state_name in ["AnchaleeStateDie", "AnchaleeStateHit", "AnchaleeStateGetUp"])
+		_foot_ik.set_ik_enabled(ik_allowed)
 	var target_height = 1.6469727
 	var target_col_y = 0.8234863
 	
@@ -642,10 +672,35 @@ func get_threat_count() -> int:
 	nearby_threats = valid_threats
 	return count
 
+func try_warn_player_rear_threat(threat: Node3D = null) -> bool:
+	if not enable_rear_threat_warning_vo or is_dead or health <= 0:
+		return false
+	if _rear_warning_cooldown_timer > 0.0:
+		return false
+	if state_machine and state_machine.get_current_state_name() in ["AnchaleeStateHit", "AnchaleeStateDie"]:
+		return false
+	if is_instance_valid(threat):
+		if "is_defeated" in threat and threat.is_defeated:
+			return false
+	var player = get_player()
+	if not is_instance_valid(player) or is_player_dead():
+		return false
+	if ("is_grab" in player and player.is_grab) or (player.has_method("is_invulnerable") and player.is_invulnerable()):
+		return false
+	if global_position.distance_to(player.global_position) > rear_warning_max_player_distance:
+		return false
+	var ev_name: String = rear_warning_voiceline_event if not rear_warning_voiceline_event.is_empty() else "vo_anchalee_player_gethit"
+	var played = SoundManager.play_3d(ev_name, self, 0.0, -1.0, 1.0, false, true)
+	if played != null:
+		_rear_warning_cooldown_timer = rear_warning_cooldown
+		return true
+	return false
+
 func get_rear_threat_behind_player(prep_range: float = 4.0) -> Node3D:
 	var player = get_player()
 	if not player or not is_instance_valid(self): return null
-	var player_forward = -player.global_transform.basis.z
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	var player_forward: Vector3 = -cam.global_transform.basis.z if (cam and is_instance_valid(cam)) else -player.global_transform.basis.z
 	player_forward.y = 0.0
 	if player_forward.length() < 0.01: return null
 	player_forward = player_forward.normalized()

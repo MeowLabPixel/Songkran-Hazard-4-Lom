@@ -5,6 +5,7 @@ var anim_node = "parameters/Main/Aim/"
 var shot_exit_lock_timer: float = 0.0
 var _is_firing_shot: bool = false
 var is_shot_queued: bool = false
+var is_reload_queued: bool = false
 var is_waiting_quick_shot_delay: bool = false
 var quick_shot_delay_timer: float = 0.0
 var aim_entry_timer: float = 0.15
@@ -15,6 +16,7 @@ func _enter() -> void:
 	shot_exit_lock_timer = 0.0
 	_is_firing_shot = false
 	is_shot_queued = false
+	is_reload_queued = false
 	is_waiting_quick_shot_delay = false
 	quick_shot_delay_timer = 0.0
 	aim_entry_timer = default_aim_entry_duration
@@ -103,6 +105,12 @@ func _update(_delta:float) -> void:
 							aim_entry_timer = min(aim_entry_timer, 0.1)
 							set_gun_aim_anim()
 				
+	if shot_exit_lock_timer <= 0.0 and not is_shot_queued and not is_waiting_quick_shot_delay and (is_reload_queued or owner.try_consume_shotgun_reload_queue()):
+		is_reload_queued = false
+		owner.is_aimming = false
+		finished.emit("Reload")
+		return
+
 	# If aim button was released, exit once shot animation is done and no shot is queued
 	if not Input.is_action_pressed("aim") and shot_exit_lock_timer <= 0.0 and not is_shot_queued and not is_waiting_quick_shot_delay:
 		owner.is_aimming = false
@@ -113,6 +121,7 @@ func _exit() -> void:
 	owner.cross_hair.visible = false
 	aim_entry_timer = default_aim_entry_duration
 	is_shot_queued = false
+	is_reload_queued = false
 	is_waiting_quick_shot_delay = false
 	quick_shot_delay_timer = 0.0
 	if "target_aim_speed_multiplier" in owner:
@@ -136,16 +145,24 @@ func _state_input(_event: InputEvent) -> void:
 			owner.is_aimming = false
 			_evaluate_queued_exit()
 	if Input.is_action_just_pressed("Reload") :
+		var gun = owner.gun_controller.current_gun if owner.gun_controller else null
+		if gun and gun.is_super_active:
+			return
+		var is_pistol = gun and (gun.gun_name == "Water pistol" or owner.gun_controller.current_gun_index == 0)
+		var is_shotgun = gun and (gun.gun_name == "Water shotgun" or owner.gun_controller.current_gun_index == 1)
+		var is_superpump_attempt = (is_pistol or is_shotgun) and gun.air >= gun.max_air
+		if is_shotgun and owner.is_shotgun_fail_hud_fading():
+			if not (is_superpump_attempt and owner.superpump_cooldown > 0.0):
+				owner.is_shotgun_reload_queued = true
+				get_viewport().set_input_as_handled()
+			return
 		if shot_exit_lock_timer <= 0.0 and not is_shot_queued and not is_waiting_quick_shot_delay:
-			var gun = owner.gun_controller.current_gun
-			if gun and gun.is_super_active:
-				return
-			var is_pistol = gun and (gun.gun_name == "Water pistol" or owner.gun_controller.current_gun_index == 0)
-			var is_shotgun = gun and (gun.gun_name == "Water shotgun" or owner.gun_controller.current_gun_index == 1)
-			var is_superpump_attempt = (is_pistol or is_shotgun) and gun.air >= gun.max_air
 			if not (is_superpump_attempt and owner.superpump_cooldown > 0.0):
 				get_viewport().set_input_as_handled()
 				finished.emit("Reload")
+		elif is_shotgun and not (is_superpump_attempt and owner.superpump_cooldown > 0.0):
+			is_reload_queued = true
+			get_viewport().set_input_as_handled()
 	if Input.is_action_pressed("Gun1"):
 		switch_gun(0)
 	if Input.is_action_pressed("Gun2"):
