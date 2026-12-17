@@ -695,12 +695,45 @@ func _physics_process(delta: float) -> void:
 	if not _use_physics_interpolation:
 		_update_smooth_follow(delta)
 
+func _process_shop_camera() -> void:
+	if not camera:
+		return
+	_was_in_shop_cam = true
+	if _is_entering_shop_cam and is_instance_valid(_shop_cam_target):
+		var target_xform = _shop_cam_target.global_transform
+		var target_fov = (_shop_cam_target as Camera3D).fov if (_shop_cam_target is Camera3D) else defaut_camera_fov
+		var q_from = _shop_cam_from_transform.basis.orthonormalized().get_rotation_quaternion()
+		var q_to = target_xform.basis.orthonormalized().get_rotation_quaternion()
+		var cur_quat = q_from.slerp(q_to, _shop_cam_blend)
+		var cur_origin = _shop_cam_from_transform.origin.lerp(target_xform.origin, _shop_cam_blend)
+		camera.global_transform = Transform3D(Basis(cur_quat), cur_origin)
+		camera.fov = lerpf(_shop_cam_from_fov, target_fov, _shop_cam_blend)
+	else:
+		var player_cam_transform = global_transform * current_local_transform
+		if character and _follow_initialized and enable_smooth_follow and not look_at_player:
+			var target_char_pos: Vector3 = character.get_global_transform_interpolated().origin if _use_physics_interpolation else character.global_position
+			player_cam_transform.origin += (_follow_char_pos - target_char_pos)
+		if _framing_offset_local.length_squared() > 0.000001:
+			player_cam_transform.origin += player_cam_transform.basis * _framing_offset_local
+		var q_player = player_cam_transform.basis.orthonormalized().get_rotation_quaternion()
+		var q_shop = _shop_cam_from_transform.basis.orthonormalized().get_rotation_quaternion()
+		var cur_quat = q_player.slerp(q_shop, _shop_cam_blend)
+		var cur_origin = player_cam_transform.origin.lerp(_shop_cam_from_transform.origin, _shop_cam_blend)
+		camera.global_transform = Transform3D(Basis(cur_quat), cur_origin)
+		camera.fov = lerpf(defaut_camera_fov, _shop_cam_from_fov, _shop_cam_blend)
+	camera.h_offset = 0.0
+	camera.v_offset = 0.0
+
 func _process(delta: float) -> void:
 	# Cap delta to 50ms (20 FPS minimum) to prevent extreme OS hitch / window stall anomalies
 	delta = minf(delta, 0.05)
 
 	if is_death_camera_active:
 		_process_death_camera(delta)
+		return
+
+	if is_shop_camera_active:
+		_process_shop_camera()
 		return
 
 	var is_aiming_now = character and character.is_aimming

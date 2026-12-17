@@ -1,6 +1,6 @@
 [gd_scene format=4 uid="uid://dtyvfb34ncymf"]
 
-[ext_resource type="PackedScene" uid="uid://326jb2v8psm5" path="res://scenes/Road.tscn" id="1_sfidr"]
+[ext_resource type="PackedScene" uid="uid://326jb2v8psm5" path="res://scenes/road.tscn" id="1_sfidr"]
 [ext_resource type="Script" uid="uid://bbp0hlmv8bh6m" path="res://scripts/pcg/building_path_pcg.gd" id="2_lbegr"]
 [ext_resource type="PackedScene" uid="uid://cdcqgpy0lhh6i" path="res://map/Store_Building/4_storey_wide_conner_building_Left.tscn" id="3_5ljop"]
 [ext_resource type="PackedScene" uid="uid://bd2oflwhwii4e" path="res://map/Store_Building/4_storey_wide_conner_building_right.tscn" id="4_g6r7y"]

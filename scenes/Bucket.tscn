@@ -110,7 +110,7 @@ shader_parameter/brightness = 0.6
 shader_parameter/color_intensity = 0.0
 shader_parameter/horizontal_frequency = 5.0
 shader_parameter/vertical_frequency = 2.0
-shader_parameter/size = 1.5350000000000001
+shader_parameter/size = 1.535
 shader_parameter/banding_bias = 0.52
 shader_parameter/wave_texture = SubResource("NoiseTexture2D_viw6p")
 shader_parameter/noise_texture = SubResource("NoiseTexture2D_viw6p")
@@ -176,28 +176,28 @@ mesh = SubResource("PlaneMesh_b4luq")
 [node name="shotty optimized" parent="." unique_id=228239781 instance=ExtResource("3_po8qe")]
 transform = Transform3D(0.10609095, 0.1218814, -0.37853584, 0.48754948, 0.0055578174, 0.08859722, 0.03225561, -0.48488575, -0.09413371, 0.037734553, 1.0868955, -0.76093805)
 
-[node name="Body" parent="shotty optimized" index="0" unique_id=2111673744]
+[node name="Body" parent="shotty optimized" index="0" unique_id=606164885]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Bottle" parent="shotty optimized" index="1" unique_id=229486462]
+[node name="Bottle" parent="shotty optimized" index="1" unique_id=2063966308]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Connector" parent="shotty optimized" index="2" unique_id=44782316]
+[node name="Connector" parent="shotty optimized" index="2" unique_id=1917028726]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Muzzle" parent="shotty optimized" index="3" unique_id=661982542]
+[node name="Muzzle" parent="shotty optimized" index="3" unique_id=1616208754]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Pump" parent="shotty optimized" index="4" unique_id=940667125]
+[node name="Pump" parent="shotty optimized" index="4" unique_id=1931316941]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Pump2" parent="shotty optimized" index="5" unique_id=1599761853]
+[node name="Pump2" parent="shotty optimized" index="5" unique_id=1673287351]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Trigger" parent="shotty optimized" index="6" unique_id=1303141051]
+[node name="Trigger" parent="shotty optimized" index="6" unique_id=774612705]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
-[node name="Tube" parent="shotty optimized" index="7" unique_id=866299812]
+[node name="Tube" parent="shotty optimized" index="7" unique_id=941097497]
 surface_material_override/0 = SubResource("StandardMaterial3D_iucn1")
 
 [node name="Area3D" type="Area3D" parent="shotty optimized" unique_id=1315999944]
@@ -209,25 +209,25 @@ shape = SubResource("CapsuleShape3D_po8qe")
 [node name="rifle_optimized" parent="." unique_id=1288562503 instance=ExtResource("4_viw6p")]
 transform = Transform3D(0.08225419, -0.044571362, 0.4420527, -0.49318758, -0.006865002, 0.07377222, -0.00056321174, -0.49796218, -0.040584087, -0.014853686, 1.0916538, -0.62345994)
 
-[node name="Barrel" parent="rifle_optimized" index="0" unique_id=947462900]
+[node name="Barrel" parent="rifle_optimized" index="0" unique_id=539279084]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
-[node name="Body_001" parent="rifle_optimized" index="1" unique_id=971831188]
+[node name="Body_001" parent="rifle_optimized" index="1" unique_id=1686545324]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
-[node name="Muzzle_001" parent="rifle_optimized" index="2" unique_id=1307110652]
+[node name="Muzzle_001" parent="rifle_optimized" index="2" unique_id=1405173026]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
-[node name="Scope" parent="rifle_optimized" index="3" unique_id=415676494]
+[node name="Scope" parent="rifle_optimized" index="3" unique_id=707428783]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
-[node name="Thing_001" parent="rifle_optimized" index="4" unique_id=915507666]
+[node name="Thing_001" parent="rifle_optimized" index="4" unique_id=1117812496]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
-[node name="Thing2" parent="rifle_optimized" index="5" unique_id=1319138559]
+[node name="Thing2" parent="rifle_optimized" index="5" unique_id=251264843]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
-[node name="Trigger_001" parent="rifle_optimized" index="6" unique_id=286590209]
+[node name="Trigger_001" parent="rifle_optimized" index="6" unique_id=43234027]
 surface_material_override/0 = SubResource("StandardMaterial3D_dtv1k")
 
 [node name="Area3D2" type="Area3D" parent="rifle_optimized" unique_id=1873467566]

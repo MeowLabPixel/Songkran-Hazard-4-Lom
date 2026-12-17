@@ -27,8 +27,6 @@
 
 [sub_resource type="Resource" id="Resource_etmx1"]
 script = ExtResource("2_02q33")
-walk_1 = "Walk zom va1 "
-walk_2 = "Walk zombie va2 "
 dead_walk = "dEAD ZOMBIE walk "
 hit_lleg_act2 = "Hit Leg act 2 (Slipping_Ilde) "
 hit_rleg_act2 = "Hit Leg act 2 (Slipping_Ilde) "
@@ -14236,6 +14234,7 @@ bones/0/enabled = true
 bones/0/position = Vector3(0.0012220737, 0.87441623, -0.027114924)
 bones/0/rotation = Quaternion(-0.10189541, 0.13790424, 0.007842065, 0.98515904)
 bones/0/scale = Vector3(0.99999636, 0.99999946, 0.99999607)
+bones/0/skin_scale = Vector3(1, 1, 1)
 bones/1/name = "DEF-spine.001"
 bones/1/parent = 0
 bones/1/rest = Transform3D(1, 7.5495166e-15, 2.3841872e-07, 5.8658593e-08, 0.96926177, -0.24603185, -2.3109016e-07, 0.24603185, 0.96926177, 3.1149188e-15, 0.10542237, 0.023603816)
@@ -14243,6 +14242,7 @@ bones/1/enabled = true
 bones/1/position = Vector3(3.1149188e-15, 0.10542237, 0.023603816)
 bones/1/rotation = Quaternion(0.15279084, 0.002305898, -0.018455734, 0.9880836)
 bones/1/scale = Vector3(1, 1, 1.0000001)
+bones/1/skin_scale = Vector3(1, 1, 1)
 bones/2/name = "DEF-spine.002"
 bones/2/parent = 1
 bones/2/rest = Transform3D(1, 6.598046e-08, 9.311705e-09, -6.598048e-08, 0.9609442, 0.276742, 9.311549e-09, -0.276742, 0.96094424, 5.1012246e-15, 0.06279323, -1.522076e-08)
@@ -14250,6 +14250,7 @@ bones/2/enabled = true
 bones/2/position = Vector3(5.1012246e-15, 0.06279323, -1.522076e-08)
 bones/2/rotation = Quaternion(-0.08905893, -0.07199092, 0.018247839, 0.9932537)
 bones/2/scale = Vector3(1.0000024, 1.0000013, 1.000003)
+bones/2/skin_scale = Vector3(1, 1, 1)
 bones/3/name = "DEF-spine.003"
 bones/3/parent = 2
 bones/3/rest = Transform3D(1, 4.444916e-08, 4.179981e-09, -4.444915e-08, 0.98246765, 0.18643309, 4.1801087e-09, -0.18643309, 0.98246765, -1.3461639e-16, 0.13680647, 1.8626451e-09)
@@ -14257,6 +14258,7 @@ bones/3/enabled = true
 bones/3/position = Vector3(-1.3461639e-16, 0.13680647, 1.8626451e-09)
 bones/3/rotation = Quaternion(-0.05566144, -0.1321155, -0.037957937, 0.98894215)
 bones/3/scale = Vector3(1.0000011, 0.9999999, 1.0000017)
+bones/3/skin_scale = Vector3(1, 1, 1)
 bones/4/name = "DEF-spine.004"
 bones/4/parent = 3
 bones/4/rest = Transform3D(1, -1.6680255e-07, 1.7369955e-06, 1.3344202e-06, 0.7145148, -0.69962054, -1.1244102e-06, 0.69962054, 0.71451473, -5.317923e-15, 0.14559992, -2.0796062e-08)
@@ -14264,6 +14266,7 @@ bones/4/enabled = true
 bones/4/position = Vector3(-5.317923e-15, 0.14559992, -2.0796062e-08)
 bones/4/rotation = Quaternion(0.33037412, 0.09900479, -0.00860023, 0.93860376)
 bones/4/scale = Vector3(1, 1.0000001, 1.0000001)
+bones/4/skin_scale = Vector3(1, 1, 1)
 bones/5/name = "DEF-spine.005"
 bones/5/parent = 4
 bones/5/rest = Transform3D(1, -1.0503829e-06, -8.7681354e-07, 3.9389198e-07, 0.8347012, -0.55070305, 1.3103263e-06, 0.55070305, 0.8347012, -4.3048888e-14, 0.030112151, -2.7939677e-08)
@@ -14271,6 +14274,7 @@ bones/5/enabled = true
 bones/5/position = Vector3(-4.3048888e-14, 0.030112151, -2.7939677e-08)
 bones/5/rotation = Quaternion(0.2872097, -0.042261396, -0.012684734, 0.95685095)
 bones/5/scale = Vector3(1, 0.99999994, 0.99999994)
+bones/5/skin_scale = Vector3(1, 1, 1)
 bones/6/name = "DEF-spine.006"
 bones/6/parent = 5
 bones/6/rest = Transform3D(1, 6.4952127e-07, -2.9951468e-07, 1.1050324e-15, 0.41875356, 0.90810007, 7.152528e-07, -0.90809995, 0.4187536, 1.3889501e-14, 0.0334854, -2.7607257e-08)
@@ -14278,6 +14282,7 @@ bones/6/enabled = true
 bones/6/position = Vector3(1.3889501e-14, 0.0334854, -2.7607257e-08)
 bones/6/rotation = Quaternion(-0.3528797, 0.07118726, 0.08581323, 0.92900187)
 bones/6/scale = Vector3(1, 1, 1.0000001)
+bones/6/skin_scale = Vector3(1, 1, 1)
 bones/7/name = "DEF-pelvis.L"
 bones/7/parent = -1
 bones/7/rest = Transform3D(-0.40723985, 0.7025158, -0.58363265, -0.26260123, 0.52197355, 0.8115319, 0.87475485, 0.48375076, -0.028086964, 0.025468787, 0.9161393, -0.032582153)
@@ -14285,6 +14290,7 @@ bones/7/enabled = true
 bones/7/position = Vector3(0.027984709, 0.86462396, -0.02538071)
 bones/7/rotation = Quaternion(-0.26635, -0.6656611, -0.3590039, 0.59755266)
 bones/7/scale = Vector3(0.9999964, 0.9999982, 0.9999967)
+bones/7/skin_scale = Vector3(1, 1, 1)
 bones/8/name = "DEF-pelvis.R"
 bones/8/parent = -1
 bones/8/rest = Transform3D(-0.40723985, -0.70251584, 0.5836327, 0.2626013, 0.52197367, 0.8115319, -0.8747549, 0.4837508, -0.028086925, -0.025468793, 0.9161393, -0.03258216)
@@ -14292,6 +14298,7 @@ bones/8/enabled = true
 bones/8/position = Vector3(-0.020975964, 0.86508524, -0.011617199)
 bones/8/rotation = Quaternion(-0.14964241, 0.80695045, 0.41054004, 0.39736024)
 bones/8/scale = Vector3(0.9999956, 0.99999547, 1.0000005)
+bones/8/skin_scale = Vector3(1, 1, 1)
 bones/9/name = "DEF-thigh.L"
 bones/9/parent = -1
 bones/9/rest = Transform3D(0.9345944, 0.18210806, -0.30556315, 0.13426371, -0.97607034, -0.17105444, -0.32940182, 0.1188407, -0.9366796, 0.07187805, 0.89940304, -0.057338595)
@@ -14299,6 +14306,7 @@ bones/9/enabled = true
 bones/9/position = Vector3(0.06669788, 0.8424428, -0.058199912)
 bones/9/rotation = Quaternion(0.9223199, 0.19844377, -0.32898322, 0.041425686)
 bones/9/scale = Vector3(1.0077026, 0.9847718, 1.0077027)
+bones/9/skin_scale = Vector3(1, 1, 1)
 bones/10/name = "DEF-thigh.L.001"
 bones/10/parent = 9
 bones/10/rest = Transform3D(1.0000001, -1.6763806e-07, 1.1920929e-07, 1.7508864e-07, 1, -2.2351742e-08, -1.1920929e-07, 2.9802322e-08, 1.0000001, -2.1420421e-08, 0.19204803, 4.588843e-09)
@@ -14306,6 +14314,7 @@ bones/10/enabled = true
 bones/10/position = Vector3(-2.1420421e-08, 0.19204803, 4.588843e-09)
 bones/10/rotation = Quaternion(-1.4049799e-08, 0.019331696, 7.146112e-09, 0.9998132)
 bones/10/scale = Vector3(1.0000001, 1, 1.0000001)
+bones/10/skin_scale = Vector3(1, 1, 1)
 bones/11/name = "DEF-shin.L"
 bones/11/parent = 10
 bones/11/rest = Transform3D(0.9999999, 4.209578e-07, -1.7881393e-07, -4.3958426e-07, 0.9748497, -0.22286344, 8.940697e-08, 0.2228634, 0.9748495, 2.7939644e-09, 0.19204791, -3.2935121e-09)
@@ -14313,6 +14322,7 @@ bones/11/enabled = true
 bones/11/position = Vector3(2.7939644e-09, 0.19204791, -3.2935121e-09)
 bones/11/rotation = Quaternion(0.34356046, 0.01928729, -0.0070073926, 0.93890643)
 bones/11/scale = Vector3(0.9986189, 0.9935317, 1.0081563)
+bones/11/skin_scale = Vector3(1, 1, 1)
 bones/12/name = "DEF-shin.L.001"
 bones/12/parent = 11
 bones/12/rest = Transform3D(1.0000001, -9.685755e-08, 2.9802322e-08, 9.313226e-08, 1, 2.9802322e-08, 2.9802322e-08, -2.2351742e-08, 1.0000002, -1.3058519e-08, 0.24054672, 1.1175874e-08)
@@ -14320,6 +14330,7 @@ bones/12/enabled = true
 bones/12/position = Vector3(-1.3058519e-08, 0.24054672, 1.1175874e-08)
 bones/12/rotation = Quaternion(-4.0185387e-08, 0.07632598, 1.599091e-08, 0.99708295)
 bones/12/scale = Vector3(1.0000001, 1, 1.0000002)
+bones/12/skin_scale = Vector3(1, 1, 1)
 bones/13/name = "DEF-foot.L"
 bones/13/parent = 12
 bones/13/rest = Transform3D(0.9324878, -0.34606603, -0.103464775, 0.10894948, -0.0036239624, 0.9940409, -0.3443786, -0.9382033, 0.034324396, -2.1958911e-08, 0.24054688, -5.5369953e-10)
@@ -14327,6 +14338,7 @@ bones/13/enabled = true
 bones/13/position = Vector3(-2.1958911e-08, 0.24054688, -5.5369953e-10)
 bones/13/rotation = Quaternion(-0.7902506, 0.1552834, 0.19441566, 0.5599944)
 bones/13/scale = Vector3(0.99371564, 0.9956222, 1.0108228)
+bones/13/skin_scale = Vector3(1, 1, 1)
 bones/14/name = "DEF-toe.L"
 bones/14/parent = 13
 bones/14/rest = Transform3D(-0.9905633, -0.13705514, -0.00017999011, -0.13590144, 0.982393, -0.12819624, 0.017746788, -0.126962, -0.9917487, 1.0766144e-08, 0.30218303, 2.3605782e-09)
@@ -14334,6 +14346,7 @@ bones/14/enabled = true
 bones/14/position = Vector3(1.0766144e-08, 0.30218303, 2.3605782e-09)
 bones/14/rotation = Quaternion(-0.06818917, 0.9846822, -0.16004594, -0.011689144)
 bones/14/scale = Vector3(0.99994045, 1.0001097, 0.9999277)
+bones/14/skin_scale = Vector3(1, 1, 1)
 bones/15/name = "DEF-thigh.R"
 bones/15/parent = -1
 bones/15/rest = Transform3D(0.93459433, -0.18210806, 0.30556303, -0.13426366, -0.97607046, -0.17105445, 0.32940176, 0.11884075, -0.93667954, -0.07187805, 0.89940304, -0.057338595)
@@ -14341,6 +14354,7 @@ bones/15/enabled = true
 bones/15/position = Vector3(-0.07157228, 0.8442624, -0.018909603)
 bones/15/rotation = Quaternion(0.9477387, -0.10620572, 0.03793317, 0.29845074)
 bones/15/scale = Vector3(1.0091645, 0.9819245, 1.0091643)
+bones/15/skin_scale = Vector3(1, 1, 1)
 bones/16/name = "DEF-thigh.R.001"
 bones/16/parent = 15
 bones/16/rest = Transform3D(1.0000001, 1.0058284e-07, 5.9604645e-08, -1.0058284e-07, 1, -3.7252903e-08, -8.940697e-08, 2.9802322e-08, 1, 4.9954607e-10, 0.19204794, 4.292606e-09)
@@ -14348,6 +14362,7 @@ bones/16/enabled = true
 bones/16/position = Vector3(4.9954607e-10, 0.19204794, 4.292606e-09)
 bones/16/rotation = Quaternion(-1.9677117e-08, -0.008750559, -3.004253e-08, 0.99996173)
 bones/16/scale = Vector3(1.0000001, 1, 1)
+bones/16/skin_scale = Vector3(1, 1, 1)
 bones/17/name = "DEF-shin.R"
 bones/17/parent = 16
 bones/17/rest = Transform3D(1, -4.582107e-07, 1.7881393e-07, 4.954636e-07, 0.9748499, -0.2228635, -2.9802322e-08, 0.22286354, 0.97484976, -1.0335548e-08, 0.19204794, 3.0776242e-09)
@@ -14355,6 +14370,7 @@ bones/17/enabled = true
 bones/17/position = Vector3(-1.0335548e-08, 0.19204794, 3.0776242e-09)
 bones/17/rotation = Quaternion(0.3925779, -0.00870112, 0.0037422779, 0.91967005)
 bones/17/scale = Vector3(0.99837494, 0.98900443, 1.0131503)
+bones/17/skin_scale = Vector3(1, 1, 1)
 bones/18/name = "DEF-shin.R.001"
 bones/18/parent = 17
 bones/18/rest = Transform3D(1, 9.685755e-08, 5.9604645e-08, -1.0244548e-07, 0.99999994, -2.9802322e-08, -2.9802322e-08, 0, 1.0000001, -1.4799347e-08, 0.24054666, -1.4086465e-10)
@@ -14362,6 +14378,7 @@ bones/18/enabled = true
 bones/18/position = Vector3(-1.4799347e-08, 0.24054666, -1.4086465e-10)
 bones/18/rotation = Quaternion(-2.7909024e-08, 0.060310535, -3.6973262e-08, 0.9981797)
 bones/18/scale = Vector3(0.99999976, 0.9999997, 1.0000079)
+bones/18/skin_scale = Vector3(1, 1, 1)
 bones/19/name = "DEF-foot.R"
 bones/19/parent = 18
 bones/19/rest = Transform3D(0.93248767, 0.34606612, 0.10346519, -0.10894998, -0.0036238432, 0.9940406, 0.34437868, -0.9382031, 0.03432476, -2.1230566e-08, 0.24054684, 5.8070855e-09)
@@ -14369,6 +14386,7 @@ bones/19/enabled = true
 bones/19/position = Vector3(-2.1230566e-08, 0.24054684, 5.8070855e-09)
 bones/19/rotation = Quaternion(-0.71972334, -0.02440172, -0.14997344, 0.67742956)
 bones/19/scale = Vector3(0.99319553, 0.9926272, 1.0143744)
+bones/19/skin_scale = Vector3(1, 1, 1)
 bones/20/name = "DEF-toe.R"
 bones/20/parent = 19
 bones/20/rest = Transform3D(-0.9905634, 0.13705522, 0.00018093611, 0.13590135, 0.9823929, -0.12819625, -0.017747726, -0.12696193, -0.99174863, 1.3209897e-08, 0.3021831, -3.4085512e-10)
@@ -14376,6 +14394,7 @@ bones/20/enabled = true
 bones/20/position = Vector3(1.3209897e-08, 0.3021831, -3.4085512e-10)
 bones/20/rotation = Quaternion(0.07510932, 0.9951081, -0.06400637, 0.004665637)
 bones/20/scale = Vector3(1.0000024, 0.99998546, 0.99998957)
+bones/20/skin_scale = Vector3(1, 1, 1)
 bones/21/name = "DEF-shoulder.L"
 bones/21/parent = -1
 bones/21/rest = Transform3D(0.208191, 0.90023863, 0.38239607, 0.12901832, -0.4128229, 0.90162694, 0.9695413, -0.13837457, -0.20209332, 0.122567624, 1.2583992, -0.016825335)
@@ -14383,6 +14402,7 @@ bones/21/enabled = true
 bones/21/position = Vector3(0.09290762, 1.2222979, -0.06721532)
 bones/21/rotation = Quaternion(0.7468213, -0.004639342, 0.6169148, -0.24829978)
 bones/21/scale = Vector3(0.99999976, 0.9999999, 0.99999976)
+bones/21/skin_scale = Vector3(1, 1, 1)
 bones/22/name = "DEF-upper_arm.L"
 bones/22/parent = -1
 bones/22/rest = Transform3D(-0.43651485, 0.89620286, 0.07921639, -0.8993028, -0.43202263, -0.06790401, -0.026632503, -0.10088065, 0.99454176, 0.2711842, 1.189646, -0.023270363)
@@ -14390,6 +14410,7 @@ bones/22/enabled = true
 bones/22/position = Vector3(0.14193603, 1.0729806, -0.113616966)
 bones/22/rotation = Quaternion(0.022701295, 0.17940165, -0.9733542, 0.14100079)
 bones/22/scale = Vector3(1, 1, 0.99999976)
+bones/22/skin_scale = Vector3(1, 1, 1)
 bones/23/name = "DEF-upper_arm.L.001"
 bones/23/parent = 22
 bones/23/rest = Transform3D(1.0000002, 2.4214387e-08, 2.4214387e-07, -3.981404e-08, 1, -2.9802322e-08, -2.4586916e-07, 2.2351742e-08, 1, -5.2884186e-08, 0.038812783, 3.7252903e-09)
@@ -14397,6 +14418,7 @@ bones/23/enabled = true
 bones/23/position = Vector3(-5.2884186e-08, 0.038812783, 3.7252903e-09)
 bones/23/rotation = Quaternion(4.074335e-07, 0.079088025, -1.0888253e-07, 0.99686766)
 bones/23/scale = Vector3(1.0000002, 1, 1)
+bones/23/skin_scale = Vector3(1, 1, 1)
 bones/24/name = "DEF-forearm.L"
 bones/24/parent = 23
 bones/24/rest = Transform3D(0.9999999, 2.5292393e-06, -2.214685e-06, -2.7148053e-06, 0.9972474, -0.07414712, 2.0116568e-06, 0.07414713, 0.99724746, 7.269498e-08, 0.038812716, -1.826498e-09)
@@ -14404,6 +14426,7 @@ bones/24/enabled = true
 bones/24/position = Vector3(7.269498e-08, 0.038812716, -1.826498e-09)
 bones/24/rotation = Quaternion(0.21032108, 0.07909086, 0.2773496, 0.93412364)
 bones/24/scale = Vector3(0.9999999, 1, 1.0000001)
+bones/24/skin_scale = Vector3(1, 1, 1)
 bones/25/name = "DEF-forearm.L.001"
 bones/25/parent = 24
 bones/25/rest = Transform3D(1, -1.0476797e-06, 1.2870878e-06, 1.0124058e-06, 0.99999994, 6.146729e-08, -1.2796372e-06, -5.9604645e-08, 0.9999999, -3.4412352e-08, 0.097580686, -2.7939675e-09)
@@ -14411,6 +14434,7 @@ bones/25/enabled = true
 bones/25/position = Vector3(-3.4412352e-08, 0.097580686, -2.7939675e-09)
 bones/25/rotation = Quaternion(2.2571614e-08, 0.025804918, -1.1016666e-07, 0.99966705)
 bones/25/scale = Vector3(1, 0.99999994, 0.9999999)
+bones/25/skin_scale = Vector3(1, 1, 1)
 bones/26/name = "DEF-hand.L"
 bones/26/parent = 25
 bones/26/rest = Transform3D(0.9903344, 0.13869996, 6.7055225e-08, -0.1385968, 0.9895988, -0.038539156, -0.0053454433, 0.038166646, 0.9992571, 1.07408766e-07, 0.097580634, -3.4754863e-09)
@@ -14418,6 +14442,7 @@ bones/26/enabled = true
 bones/26/position = Vector3(1.07408766e-07, 0.097580634, -3.4754863e-09)
 bones/26/rotation = Quaternion(0.1279312, 0.027042596, -0.0675041, 0.98911357)
 bones/26/scale = Vector3(0.9999999, 1.0000001, 1)
+bones/26/skin_scale = Vector3(1, 1, 1)
 bones/27/name = "DEF-shoulder.R"
 bones/27/parent = -1
 bones/27/rest = Transform3D(0.20819102, -0.90023875, -0.38239607, -0.12901832, -0.41282296, 0.90162694, -0.9695414, -0.13837458, -0.20209332, -0.122567624, 1.2583992, -0.016825339)
@@ -14425,6 +14450,7 @@ bones/27/enabled = true
 bones/27/position = Vector3(-0.08694297, 1.2362415, -0.09604683)
 bones/27/rotation = Quaternion(0.8997797, -0.0696749, -0.36399066, -0.23033167)
 bones/27/scale = Vector3(0.9999998, 1, 0.99999976)
+bones/27/skin_scale = Vector3(1, 1, 1)
 bones/28/name = "DEF-upper_arm.R"
 bones/28/parent = -1
 bones/28/rest = Transform3D(-0.43651488, -0.8962031, -0.079216406, 0.8993028, -0.4320228, -0.06790394, 0.026632419, -0.10088065, 0.9945419, -0.2711842, 1.189646, -0.023270365)
@@ -14432,6 +14458,7 @@ bones/28/enabled = true
 bones/28/position = Vector3(-0.14370614, 1.089631, -0.1420126)
 bones/28/rotation = Quaternion(-0.26908922, -0.117328085, 0.93602085, 0.1941393)
 bones/28/scale = Vector3(1, 1.0000002, 0.9999999)
+bones/28/skin_scale = Vector3(1, 1, 1)
 bones/29/name = "DEF-upper_arm.R.001"
 bones/29/parent = 28
 bones/29/rest = Transform3D(0.99999976, 4.2375177e-08, -5.7928264e-07, 1.5832484e-08, 0.9999998, 2.2351742e-08, 5.8300793e-07, -3.7252903e-08, 0.9999999, 4.2699167e-08, 0.03881275, -9.313225e-09)
@@ -14439,6 +14466,7 @@ bones/29/enabled = true
 bones/29/position = Vector3(4.2699167e-08, 0.03881275, -9.313225e-09)
 bones/29/rotation = Quaternion(-2.0631101e-07, -0.039909136, -3.7372283e-09, 0.9992034)
 bones/29/scale = Vector3(0.99999976, 0.9999998, 0.9999999)
+bones/29/skin_scale = Vector3(1, 1, 1)
 bones/30/name = "DEF-forearm.R"
 bones/30/parent = 29
 bones/30/rest = Transform3D(1.0000002, -2.5665504e-06, 2.4791807e-06, 2.7155038e-06, 0.9972475, -0.074147165, -2.278015e-06, 0.07414719, 0.9972475, -6.546581e-08, 0.03881275, 3.6147232e-10)
@@ -14446,6 +14474,7 @@ bones/30/enabled = true
 bones/30/position = Vector3(-6.546581e-08, 0.03881275, 3.6147232e-10)
 bones/30/rotation = Quaternion(0.19161734, -0.039909065, -0.08837003, 0.9766682)
 bones/30/scale = Vector3(1.0000002, 1.0000001, 1.0000001)
+bones/30/skin_scale = Vector3(1, 1, 1)
 bones/31/name = "DEF-forearm.R.001"
 bones/31/parent = 30
 bones/31/rest = Transform3D(0.9999999, 1.1072843e-06, -1.0579824e-06, -1.1249795e-06, 0.99999994, 4.8428774e-08, 1.0635704e-06, -5.9604645e-08, 1.0000001, -4.738242e-08, 0.09758068, -4.452322e-09)
@@ -14453,6 +14482,7 @@ bones/31/enabled = true
 bones/31/position = Vector3(-4.738242e-08, 0.09758068, -4.452322e-09)
 bones/31/rotation = Quaternion(8.9520915e-09, -0.0228559, -6.3319575e-08, 0.9997389)
 bones/31/scale = Vector3(0.9999999, 0.99999994, 1.0000001)
+bones/31/skin_scale = Vector3(1, 1, 1)
 bones/32/name = "DEF-hand.R"
 bones/32/parent = 31
 bones/32/rest = Transform3D(0.9903343, -0.13869984, -3.5390258e-08, 0.13859682, 0.98959863, -0.03853901, 0.0053453874, 0.038166504, 0.99925685, -2.5576048e-07, 0.097580604, 2.2941917e-09)
@@ -14460,6 +14490,7 @@ bones/32/enabled = true
 bones/32/position = Vector3(-2.5576048e-07, 0.097580604, 2.2941917e-09)
 bones/32/rotation = Quaternion(0.19716047, -0.024192141, -0.037175085, 0.97936743)
 bones/32/scale = Vector3(0.99999976, 0.9999999, 0.9999997)
+bones/32/skin_scale = Vector3(1, 1, 1)
 bones/33/name = "DEF-breast.L"
 bones/33/parent = -1
 bones/33/rest = Transform3D(-1, -3.9316376e-14, 1.5099577e-07, 1.5099579e-07, -1.19209275e-07, 0.9999999, -2.1316282e-14, 0.99999976, 1.1920929e-07, 0.06112244, 1.2325269, 0.008194235)
@@ -14467,6 +14498,7 @@ bones/33/enabled = true
 bones/33/position = Vector3(0.06704717, 1.1798193, -0.010638484)
 bones/33/rotation = Quaternion(-0.030737279, 0.6979724, 0.71229744, 0.06724606)
 bones/33/scale = Vector3(1, 0.99999976, 0.9999999)
+bones/33/skin_scale = Vector3(1, 1, 1)
 bones/34/name = "DEF-breast.R"
 bones/34/parent = -1
 bones/34/rest = Transform3D(-1, -2.463245e-14, -1.5099585e-07, -1.5099586e-07, -1.19209275e-07, 0.9999999, -4.2632564e-14, 0.99999976, 1.1920929e-07, -0.06112244, 1.2325269, 0.008194235)
@@ -14474,6 +14506,7 @@ bones/34/enabled = true
 bones/34/position = Vector3(-0.053845495, 1.1862917, -0.027465079)
 bones/34/rotation = Quaternion(-0.03073738, 0.6979725, 0.7122975, 0.067245945)
 bones/34/scale = Vector3(1, 0.99999976, 0.9999999)
+bones/34/skin_scale = Vector3(1, 1, 1)
 
 [node name="Bra_002" type="MeshInstance3D" parent="Female Zombie all anim2/rig_002/GeneralSkeleton" unique_id=1893758468]
 mesh = SubResource("ArrayMesh_tjea7")
@@ -14951,268 +14984,7 @@ process_mode = 4
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 1.5834094, 0, 0)
 visible = false
 
-[node name="rig" parent="Female Zombie (Blender Replacement)" index="0" unique_id=1469399153]
+[node name="rig" parent="Female Zombie (Blender Replacement)" index="482" unique_id=1515862798]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5755445, 0, 0)
-
-[node name="GeneralSkeleton" parent="Female Zombie (Blender Replacement)/rig" index="0" unique_id=199534217]
-bones/0/position = Vector3(-0.7197599, -0.058835555, -0.48953632)
-bones/0/rotation = Quaternion(-0.6961791, -0.12383322, -0.12383322, 0.6961791)
-bones/1/position = Vector3(0.02798762, 0.085460454, 1.1089276)
-bones/1/rotation = Quaternion(0.9427441, -0.3184122, 0.04402926, -0.08893037)
-bones/2/rotation = Quaternion(-0.13890165, -0.00084354274, 0.059570488, 0.9885125)
-bones/3/rotation = Quaternion(-0.28838092, -0.13416529, 0.01870807, 0.94788516)
-bones/4/rotation = Quaternion(-0.09349374, -0.053248055, -0.005007392, 0.99418235)
-bones/6/rotation = Quaternion(0.28392196, 0.1503882, 0.04514339, 0.9459037)
-bones/7/rotation = Quaternion(-0.6165342, 0.12671068, -0.38381833, 0.6756578)
-bones/8/position = Vector3(-0.07354018, -0.45885652, 1.0615993)
-bones/8/rotation = Quaternion(0.6536368, 0.67223537, 0.34595165, -0.034292627)
-bones/8/scale = Vector3(1, 13.969683, 0.9999999)
-bones/9/position = Vector3(-0.5720296, -0.008714572, 1.4684548)
-bones/9/rotation = Quaternion(-0.109072916, 0.5326443, 0.6042467, -0.58247674)
-bones/9/scale = Vector3(1, 13.969684, 1.0000001)
-bones/10/position = Vector3(0.41152763, 0.24403456, 1.262251)
-bones/10/rotation = Quaternion(0.41927588, 0.59690803, -0.63368654, -0.25758484)
-bones/10/scale = Vector3(1.0000001, 21.14842, 0.99999994)
-bones/11/position = Vector3(0.14493428, 0.49434075, 1.1490562)
-bones/11/rotation = Quaternion(-0.33710408, -0.5318801, 0.57421136, 0.5232073)
-bones/11/scale = Vector3(0.99999976, 19.382975, 0.9999996)
-bones/12/position = Vector3(-0.71028465, 0.9212623, -0.51532805)
-bones/12/rotation = Quaternion(0, -0.17512661, 0, 0.984546)
-bones/13/position = Vector3(2.9802322e-08, 0.06568819, 0)
-bones/13/rotation = Quaternion(0.4431955, -0.47616434, 0.08327788, 0.75492394)
-bones/14/rotation = Quaternion(0.2885365, 0.20565666, -0.09615739, 0.9301644)
-bones/16/rotation = Quaternion(-0.59080964, 0.10862055, 0.03940801, 0.798494)
-bones/18/rotation = Quaternion(-0.68524325, 0.11266803, 0.025638025, 0.7190899)
-bones/26/rotation = Quaternion(0.9618516, 0.19953388, -0.18081377, -0.04831399)
-bones/26/scale = Vector3(0.99490356, 0.9949039, 0.99490416)
-bones/27/rotation = Quaternion(0.17019542, -1.1618354e-07, 4.4635133e-08, 0.98541033)
-bones/27/scale = Vector3(1.000982, 1.0009822, 1.0009823)
-bones/28/rotation = Quaternion(-0.40917975, 0.05424074, -0.26012886, 0.8729049)
-bones/28/scale = Vector3(1.0041368, 1.0041361, 1.0041529)
-bones/29/position = Vector3(9.529918e-05, 0.30206156, -0.00010552747)
-bones/29/rotation = Quaternion(-0.06854285, 0.99557847, -0.06407084, -0.004502779)
-bones/29/scale = Vector3(1.0000051, 0.9999995, 0.99998355)
-bones/33/scale = Vector3(1.0041363, 1.0041355, 1.0041354)
-bones/35/rotation = Quaternion(-3.2288432e-07, 0.028947737, -1.1857842e-07, 0.999581)
-bones/35/scale = Vector3(1.0041364, 1.0041354, 1.004144)
-bones/37/scale = Vector3(1.0051228, 1.0051225, 1.0051223)
-bones/38/rotation = Quaternion(-2.5581995e-08, -0.014443696, -1.0350412e-07, 0.9998957)
-bones/38/scale = Vector3(1.0051221, 1.0051221, 1.0051218)
-bones/40/rotation = Quaternion(0.97739804, -0.098753676, 0.16944873, 0.078917906)
-bones/40/scale = Vector3(0.98272943, 0.9827301, 0.98272973)
-bones/41/rotation = Quaternion(0.38405618, 3.64116e-08, -2.6948612e-08, 0.9233098)
-bones/41/scale = Vector3(1.0031263, 1.0031266, 1.0031265)
-bones/42/rotation = Quaternion(-0.5468305, -0.12816322, -0.20617652, 0.8012752)
-bones/42/scale = Vector3(1.0144024, 1.0144018, 1.0144192)
-bones/43/position = Vector3(1.6221004e-05, 0.30215403, -3.5323665e-05)
-bones/43/scale = Vector3(1.0000052, 0.9999997, 0.9999837)
-bones/47/scale = Vector3(1.0144024, 1.014402, 1.0144023)
-bones/49/rotation = Quaternion(-2.3584883e-07, -0.07097114, -1.072558e-07, 0.99747837)
-bones/49/scale = Vector3(1.0144024, 1.0144019, 1.014411)
-bones/51/scale = Vector3(1.0175736, 1.0175738, 1.0175736)
-bones/52/rotation = Quaternion(-1.4132733e-08, 0.0078881085, 8.9906145e-09, 0.9999689)
-bones/52/scale = Vector3(1.0175741, 1.0175737, 1.017574)
-bones/60/rotation = Quaternion(-0.06854255, 0.99557835, -0.06407285, -0.0045098104)
-bones/62/rotation = Quaternion(-0.48698896, -0.2868828, -0.0065608188, 0.8249225)
-bones/63/rotation = Quaternion(-0.09507138, 0.021835119, 0.0020857255, 0.9952288)
-bones/63/scale = Vector3(0.9949031, 0.9949033, 0.9949037)
-bones/64/rotation = Quaternion(0.17019534, -1.00215544e-07, 4.63751e-08, 0.98541033)
-bones/64/scale = Vector3(1.0009822, 1.0009824, 1.0009823)
-bones/65/rotation = Quaternion(0.9562715, 0.20083731, -0.20831913, -0.042572573)
-bones/67/rotation = Quaternion(0.9562714, 0.20083742, -0.2083191, -0.04257256)
-bones/67/scale = Vector3(1.0025576, 0.99490446, 1.0025576)
-bones/68/rotation = Quaternion(6.164905e-08, 0.014232889, -3.7862256e-09, 0.9998988)
-bones/69/rotation = Quaternion(0.1701815, 0.014225118, -0.002442485, 0.98530704)
-bones/69/scale = Vector3(0.9995096, 1.0001256, 1.0003775)
-bones/70/rotation = Quaternion(-1.8108592e-07, -0.021555154, -5.350136e-08, 0.9997677)
-bones/71/rotation = Quaternion(-0.41480902, 0.07374975, -0.2515383, 0.87133414)
-bones/71/scale = Vector3(0.99968326, 0.9992757, 1.0010761)
-bones/72/rotation = Quaternion(-0.06870088, 0.9955788, -0.06389812, -0.004482627)
-bones/72/scale = Vector3(0.9998168, 1.0003793, 0.9997938)
-bones/81/rotation = Quaternion(-0.49837202, 0.20143044, -0.08156354, 0.8392845)
-bones/82/rotation = Quaternion(-0.21887273, -0.02140242, -0.004801841, 0.9755069)
-bones/82/scale = Vector3(0.9827297, 0.98272985, 0.9827295)
-bones/83/rotation = Quaternion(0.38405615, 5.987547e-08, -1.8371207e-09, 0.9233098)
-bones/83/scale = Vector3(1.0031263, 1.0031265, 1.0031264)
-bones/84/rotation = Quaternion(0.9747149, -0.09754512, 0.184257, 0.08040711)
-bones/86/rotation = Quaternion(0.97471493, -0.09754504, 0.18425708, 0.08040677)
-bones/86/scale = Vector3(1.0087482, 0.9827304, 1.0087485)
-bones/87/rotation = Quaternion(-3.6557532e-07, -0.0072830925, 8.1849436e-08, 0.99997354)
-bones/88/rotation = Quaternion(0.3840329, -0.00724114, 0.0029961253, 0.92328614)
-bones/88/scale = Vector3(0.9984406, 0.9901973, 1.0118233)
-bones/89/rotation = Quaternion(-8.220201e-08, -0.020520875, -1.5995106e-07, 0.9997894)
-bones/90/rotation = Quaternion(-0.5509825, -0.111378826, -0.19490716, 0.8037564)
-bones/90/scale = Vector3(0.99371, 0.9949573, 1.0115534)
-bones/91/rotation = Quaternion(0.06851645, 0.9955841, -0.06401299, 0.0045026545)
-bones/91/scale = Vector3(0.99996084, 1.0000889, 0.9999392)
-bones/97/rotation = Quaternion(0.19660923, 0.04911542, -0.030906174, 0.97876316)
-bones/103/rotation = Quaternion(0.28392202, 0.15038817, 0.045143407, 0.9459037)
-bones/104/rotation = Quaternion(-0.61653435, 0.12671077, -0.38381833, 0.6756577)
-bones/107/rotation = Quaternion(-1.490116e-07, -5.7742064e-08, -7.45058e-08, 1)
-bones/108/rotation = Quaternion(-0.21459106, 0.3469107, -0.11306932, 0.9059907)
-bones/111/rotation = Quaternion(-0.10991194, 0.17768142, -0.05791261, 0.9762146)
-bones/115/position = Vector3(0.12712952, 0.01707533, 0.0044730655)
-bones/115/rotation = Quaternion(0.4211866, 0.68625695, 0.46923804, -0.36258662)
-bones/117/rotation = Quaternion(0.3716363, 0.0029570167, 0.3129902, 0.8740222)
-bones/126/rotation = Quaternion(3.8125617e-07, 0.001578435, 1.6819061e-07, 0.9999988)
-bones/132/rotation = Quaternion(0.3716363, 0.0029570053, 0.31299028, 0.87402225)
-bones/135/rotation = Quaternion(-0.3931272, 0.9052707, -0.11324546, 0.11450529)
-bones/136/rotation = Quaternion(6.1980847e-09, 0.000657462, 2.569323e-08, 0.9999999)
-bones/136/scale = Vector3(3.9728785, 3.9728768, 3.972876)
-bones/137/rotation = Quaternion(-3.7252974e-09, 2.1952562e-07, -2.8462825e-09, 1)
-bones/137/scale = Vector3(0.549344, 0.5493441, 0.54934394)
-bones/141/rotation = Quaternion(6.146791e-07, 0.0015778132, 3.7672007e-07, 0.9999988)
-bones/142/rotation = Quaternion(0.37114143, 0.0015774115, 0.31357625, 0.87402606)
-bones/145/position = Vector3(-0.20067549, 0.1935093, 0.060738202)
-bones/145/rotation = Quaternion(0.32243782, -0.67464536, -0.3542044, -0.56162876)
-bones/147/rotation = Quaternion(-0.3777933, 0.23239537, -0.25052446, 0.86052436)
-bones/148/rotation = Quaternion(-0.19740285, -0.025694616, 0.011243557, 0.9799212)
-bones/153/rotation = Quaternion(-1.2261968e-07, -0.012976401, -2.9654512e-08, 0.99991584)
-bones/156/rotation = Quaternion(5.972114e-08, 0.12394497, -3.9964462e-08, 0.99228907)
-bones/161/rotation = Quaternion(-0.36417922, 0.63350195, -0.5629684, -0.3861548)
-bones/162/rotation = Quaternion(-0.37779343, 0.23239544, -0.2505245, 0.8605243)
-bones/164/rotation = Quaternion(-0.21749994, -0.010378242, -0.056137126, 0.97438943)
-bones/165/rotation = Quaternion(-0.12773648, 0.14468569, -0.91772676, 0.34717023)
-bones/166/rotation = Quaternion(-8.875708e-08, -0.0006574801, -4.741376e-08, 0.99999976)
-bones/166/scale = Vector3(1.5766622, 1.5766616, 1.5766616)
-bones/167/rotation = Quaternion(-7.450588e-09, -2.232947e-07, -3.4744325e-08, 1)
-bones/167/scale = Vector3(0.7797368, 0.77973694, 0.7797369)
-bones/171/rotation = Quaternion(1.0762938e-06, 0.12394559, -5.559834e-07, 0.99228907)
-bones/172/rotation = Quaternion(-0.34382972, 0.12394593, -0.29541802, 0.882693)
-bones/173/rotation = Quaternion(-1.6366348e-08, -0.012305817, -9.555617e-08, 0.9999243)
-bones/174/rotation = Quaternion(-0.19724925, -0.013633795, 0.01367199, 0.9801633)
-bones/181/position = Vector3(0.12712952, 0.01707533, 0.0044730655)
-bones/181/rotation = Quaternion(0.4211866, 0.68625695, 0.46923804, -0.36258662)
-bones/182/position = Vector3(-0.20067549, 0.1935093, 0.060738202)
-bones/182/rotation = Quaternion(0.32243782, -0.67464536, -0.3542044, -0.56162876)
-bones/184/position = Vector3(-0.2225765, 1.0122095, -0.34560212)
-bones/184/rotation = Quaternion(-0.6961791, -0.12383322, -0.12383322, 0.6961791)
-bones/187/position = Vector3(-0.72487915, 1.1173497, 0.024682283)
-bones/187/rotation = Quaternion(-0.2879718, -0.71377295, -0.47676092, 0.42461675)
-bones/188/rotation = Quaternion(0.8178605, -8.850475e-09, 0.5747623, -0.027434899)
-bones/189/position = Vector3(-1.191878, 1.0122095, -0.7016989)
-bones/189/rotation = Quaternion(-0.6961791, -0.12383322, -0.12383322, 0.6961791)
-bones/192/position = Vector3(-1.0861762, 1.6197553, -0.68630856)
-bones/192/rotation = Quaternion(-0.06488795, -0.06880725, -0.3226683, 0.94177514)
-bones/193/rotation = Quaternion(0.8178605, 4.736569e-09, -0.5747623, -0.0274349)
-bones/194/position = Vector3(-0.5177735, -0.010448206, -0.47540253)
-bones/194/rotation = Quaternion(-0.6961791, -0.12383322, -0.12383322, 0.6961791)
-bones/195/position = Vector3(0.5129501, 0.41194686, 1.5163686)
-bones/195/rotation = Quaternion(0.68407685, -0.7233525, -0.06788789, 0.064741835)
-bones/202/rotation = Quaternion(0.99896824, -0.0031470207, 8.387878e-05, -0.04530506)
-bones/204/scale = Vector3(1.0000001, 0.9999999, 0.999983)
-bones/206/position = Vector3(-0.13734591, 0.21395463, -0.36786878)
-bones/206/rotation = Quaternion(-0.016525032, -0.48216775, 0.0059639523, 0.87590283)
-bones/208/position = Vector3(-0.8828577, -0.010448206, -0.60952526)
-bones/208/rotation = Quaternion(-0.6961791, -0.12383322, -0.12383322, 0.6961791)
-bones/209/position = Vector3(0.5564622, 0.6822572, 1.4443042)
-bones/209/rotation = Quaternion(0.87938106, -0.39440474, -0.16288792, 0.21119046)
-bones/216/rotation = Quaternion(0.99896824, 0.0031470307, -8.388096e-05, -0.04530506)
-bones/218/scale = Vector3(1, 1, 0.9999832)
-bones/219/rotation = Quaternion(0.0012737451, 0.018908462, 0.997238, -0.071814455)
-bones/220/position = Vector3(-0.58887476, 0.19168586, -1.080638)
-bones/220/rotation = Quaternion(-0.016525032, -0.48216775, 0.0059639523, 0.87590283)
-
-[node name="Body" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="0" unique_id=795347941]
-skeleton = NodePath("")
-
-[node name="Body_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="1" unique_id=1213331976]
-skeleton = NodePath("")
-
-[node name="Bra_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="2" unique_id=1395154631]
-skeleton = NodePath("")
-
-[node name="Female Songkran Left_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="3" unique_id=960212032]
-skeleton = NodePath("")
-
-[node name="Female Songkran Right_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="4" unique_id=1968837387]
-skeleton = NodePath("")
-
-[node name="Female Songkran_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="5" unique_id=832842375]
-skeleton = NodePath("")
-
-[node name="hair" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="6" unique_id=782091971]
-skeleton = NodePath("")
-
-[node name="hat" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="7" unique_id=152083448]
-skeleton = NodePath("")
-
-[node name="Head" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="8" unique_id=894812633]
-skeleton = NodePath("")
-
-[node name="Left__Flipflop_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="9" unique_id=1006590834]
-skeleton = NodePath("")
-
-[node name="Left_Foot" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="10" unique_id=629494973]
-skeleton = NodePath("")
-
-[node name="Left_Hand" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="11" unique_id=449602773]
-skeleton = NodePath("")
-
-[node name="Lower_Left_Arm" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="12" unique_id=74225456]
-skeleton = NodePath("")
-
-[node name="Lower_Left_Leg" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="13" unique_id=2014461115]
-skeleton = NodePath("")
-
-[node name="Lower_Left_Torso" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="14" unique_id=513190308]
-skeleton = NodePath("")
-
-[node name="Lower_Right_Arm" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="15" unique_id=296457483]
-skeleton = NodePath("")
-
-[node name="Lower_Right_Leg" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="16" unique_id=686512985]
-skeleton = NodePath("")
-
-[node name="Lower_Right_Torso" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="17" unique_id=1439109975]
-skeleton = NodePath("")
-
-[node name="Neck" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="18" unique_id=1548438201]
-skeleton = NodePath("")
-
-[node name="Right_ Foot" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="19" unique_id=1079167899]
-skeleton = NodePath("")
-
-[node name="Right__Flipflop_002" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="20" unique_id=906591948]
-skeleton = NodePath("")
-
-[node name="Right_Hand" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="21" unique_id=387702117]
-skeleton = NodePath("")
-
-[node name="Short_002" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="22" unique_id=599732591]
-skeleton = NodePath("")
-
-[node name="Skirt Legging left" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="23" unique_id=1923121610]
-skeleton = NodePath("")
-
-[node name="Skirt Legging right" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="24" unique_id=1181669013]
-skeleton = NodePath("")
-
-[node name="Torso" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="25" unique_id=802721964]
-skeleton = NodePath("")
-
-[node name="Upper_Left_Arm" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="26" unique_id=1120949005]
-skeleton = NodePath("")
-
-[node name="Upper_Left_Arm_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="27" unique_id=1865260746]
-skeleton = NodePath("")
-
-[node name="Upper_Left_Leg" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="28" unique_id=1748168466]
-skeleton = NodePath("")
-
-[node name="Upper_Left_Leg_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="29" unique_id=1290953932]
-skeleton = NodePath("")
-
-[node name="Upper_Right_Arm" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="30" unique_id=900589962]
-skeleton = NodePath("")
-
-[node name="Upper_Right_Arm_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="31" unique_id=1720703627]
-skeleton = NodePath("")
-
-[node name="Upper_Right_Leg" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="32" unique_id=1635992828]
-skeleton = NodePath("")
-
-[node name="Upper_Right_Leg_001" parent="Female Zombie (Blender Replacement)/rig/GeneralSkeleton" index="33" unique_id=1001903394]
-skeleton = NodePath("")
 
 [editable path="Female Zombie (Blender Replacement)"]

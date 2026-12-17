@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://uq1jowepyagq"]
 
-[ext_resource type="Script" path="res://scripts/ui/result_screen.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://c3i6lspivhnl0" path="res://scripts/ui/result_screen.gd" id="1_script"]
 
-[node name="ResultScreenDefeatAnchalee" type="Control"]
+[node name="ResultScreenDefeatAnchalee" type="Control" unique_id=348888008]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

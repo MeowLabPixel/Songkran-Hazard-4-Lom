@@ -10,7 +10,7 @@
 script = ExtResource("2_l3mh0")
 anim_player = NodePath("AnimationPlayer2")
 
-[node name="Skeleton3D" parent="rig" parent_id_path=PackedInt32Array(679487584) index="0" unique_id=746586973]
+[node name="Skeleton3D" parent="rig" parent_id_path=PackedInt32Array(134834470) index="0" unique_id=403222427]
 bones/28/scale = Vector3(0.9999999, 0.9999997, 1.0000165)
 bones/29/rotation = Quaternion(-0.068543956, 0.9955786, -0.06406965, -0.004484009)
 bones/29/scale = Vector3(1.0000055, 1, 0.99998385)
@@ -40,46 +40,46 @@ bones/216/rotation = Quaternion(0.99896824, 0.0031470256, -8.39037e-05, -0.04530
 bones/218/scale = Vector3(1, 1, 0.99998325)
 bones/219/rotation = Quaternion(0.0012549853, 0.018907202, 0.997238, -0.07181477)
 
-[node name="Left_Foot" parent="rig/Skeleton3D" index="2" unique_id=459077633]
+[node name="Left_Foot" parent="rig/Skeleton3D" index="2" unique_id=1818458611]
 material_override = ExtResource("2_p7gic")
 
-[node name="Left_Hand" parent="rig/Skeleton3D" index="3" unique_id=793158106]
+[node name="Left_Hand" parent="rig/Skeleton3D" index="3" unique_id=1829357662]
 material_override = ExtResource("2_p7gic")
 
-[node name="Lower_Left_Arm" parent="rig/Skeleton3D" index="4" unique_id=1782277482]
+[node name="Lower_Left_Arm" parent="rig/Skeleton3D" index="4" unique_id=1459201108]
 material_override = ExtResource("2_p7gic")
 
-[node name="Lower_Left_Leg" parent="rig/Skeleton3D" index="5" unique_id=2082913539]
+[node name="Lower_Left_Leg" parent="rig/Skeleton3D" index="5" unique_id=1326379050]
 material_override = ExtResource("2_p7gic")
 
-[node name="Lower_Right_Arm" parent="rig/Skeleton3D" index="6" unique_id=885047241]
+[node name="Lower_Right_Arm" parent="rig/Skeleton3D" index="6" unique_id=2134634294]
 material_override = ExtResource("2_p7gic")
 
-[node name="Lower_Right_Leg" parent="rig/Skeleton3D" index="7" unique_id=597950231]
+[node name="Lower_Right_Leg" parent="rig/Skeleton3D" index="7" unique_id=855718994]
 material_override = ExtResource("2_p7gic")
 
-[node name="Neck" parent="rig/Skeleton3D" index="11" unique_id=1283533071]
+[node name="Neck" parent="rig/Skeleton3D" index="11" unique_id=2043482860]
 material_override = ExtResource("2_p7gic")
 
-[node name="Right_Foot" parent="rig/Skeleton3D" index="12" unique_id=503720827]
+[node name="Right_Foot" parent="rig/Skeleton3D" index="12" unique_id=694665225]
 material_override = ExtResource("2_p7gic")
 
-[node name="Right_Hand" parent="rig/Skeleton3D" index="13" unique_id=447587396]
+[node name="Right_Hand" parent="rig/Skeleton3D" index="13" unique_id=262747]
 material_override = ExtResource("2_p7gic")
 
-[node name="Upper_Left_Arm" parent="rig/Skeleton3D" index="14" unique_id=628829637]
+[node name="Upper_Left_Arm" parent="rig/Skeleton3D" index="14" unique_id=2132000971]
 material_override = ExtResource("2_p7gic")
 
-[node name="Upper_Left_Leg" parent="rig/Skeleton3D" index="15" unique_id=479788383]
+[node name="Upper_Left_Leg" parent="rig/Skeleton3D" index="15" unique_id=585058475]
 material_override = ExtResource("2_p7gic")
 
-[node name="Upper_Right_Arm" parent="rig/Skeleton3D" index="16" unique_id=1183271180]
+[node name="Upper_Right_Arm" parent="rig/Skeleton3D" index="16" unique_id=2091125177]
 material_override = ExtResource("2_p7gic")
 
-[node name="Upper_Right_Leg" parent="rig/Skeleton3D" index="17" unique_id=546467107]
+[node name="Upper_Right_Leg" parent="rig/Skeleton3D" index="17" unique_id=1372386349]
 material_override = ExtResource("2_p7gic")
 
-[node name="Upper_Torso" parent="rig/Skeleton3D" index="18" unique_id=2029785578]
+[node name="Upper_Torso" parent="rig/Skeleton3D" index="18" unique_id=254749244]
 material_override = ExtResource("2_p7gic")
 
 [node name="AnimationTree" type="AnimationTree" parent="." index="183" unique_id=11540086]

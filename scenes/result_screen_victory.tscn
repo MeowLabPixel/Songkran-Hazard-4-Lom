@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://beeu4n3ad4si3"]
 
-[ext_resource type="Script" path="res://scripts/ui/result_screen.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://c3i6lspivhnl0" path="res://scripts/ui/result_screen.gd" id="1_script"]
 
-[node name="ResultScreenVictory" type="Control"]
+[node name="ResultScreenVictory" type="Control" unique_id=465952084]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

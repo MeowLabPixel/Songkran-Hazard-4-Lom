@@ -47,6 +47,18 @@ enum ShopState {
 @export var enable_circular_crop: bool = false
 @export var crop_corner_radius: int = 260
 
+@export_group("Viewport Performance")
+@export_range(0.5, 2.0, 0.05) var bucket_viewport_scaling_3d: float = 1.5
+@export var bucket_viewport_aa: Viewport.ScreenSpaceAA = Viewport.SCREEN_SPACE_AA_SMAA
+@export var bucket_viewport_msaa: Viewport.MSAA = Viewport.MSAA_DISABLED
+@export var bucket_viewport_anisotropy: Viewport.AnisotropicFiltering = Viewport.ANISOTROPY_16X
+@export_range(-1.0, 1.0, 0.05) var bucket_viewport_mipmap_bias: float = -0.5
+@export_range(0.5, 2.0, 0.05) var confirm_viewport_scaling_3d: float = 1.4
+@export var confirm_viewport_aa: Viewport.ScreenSpaceAA = Viewport.SCREEN_SPACE_AA_SMAA
+@export var confirm_viewport_msaa: Viewport.MSAA = Viewport.MSAA_DISABLED
+@export var confirm_viewport_anisotropy: Viewport.AnisotropicFiltering = Viewport.ANISOTROPY_16X
+@export_range(-1.0, 1.0, 0.05) var confirm_viewport_mipmap_bias: float = -0.5
+
 @export_group("State Roots")
 @export var state_options: Control
 @export var state_buy: Control
@@ -139,6 +151,12 @@ var _ribbon_tween: Tween = null
 # Shared Shop Bucket & Dynamic Item List State
 var _bucket_frame: PanelContainer = null
 var _bucket_viewport: SubViewport = null
+var _confirm_viewport: SubViewport = null
+var _bucket_vp_configured: bool = false
+var _confirm_vp_configured: bool = false
+var _pause_overlay_active: bool = false
+var _fallback_unpaused_nodes: Array[Dictionary] = []
+var _fallback_paused_audio: bool = false
 var _shop_inventories: Node3D = null
 var _active_bucket_gun: Node3D = null
 var _active_gun_base_pos: Vector3 = Vector3.ZERO
@@ -188,6 +206,9 @@ func _ready() -> void:
 	if bottom_ribbon:
 		_bottom_ribbon_base_pos = bottom_ribbon.position
 		_bottom_ribbon_base_rot = bottom_ribbon.rotation
+
+func _exit_tree() -> void:
+	_end_shop_pause_overlay()
 
 func _process(delta: float) -> void:
 	if not _is_open:
@@ -300,15 +321,12 @@ func open_shop(player: CharacterBody3D, merchant: Node3D = null) -> void:
 	_bind_nodes()
 	_set_shop_viewports_active(true)
 
-	# Play greeting voiceline immediately when player presses E to enter shop
-	play_voice("Enter_Shop")
-
 	# Connect to ItemManager coin changes
 	if typeof(ItemManager) != TYPE_NIL and ItemManager.has_signal("coins_changed"):
 		if not ItemManager.coins_changed.is_connected(_on_coins_changed):
 			ItemManager.coins_changed.connect(_on_coins_changed)
 
-	# Suspend player controls & reveal cursor
+	# Suspend player controls & reveal cursor before pausing SceneTree
 	if _player:
 		_player.set("is_in_shop", true)
 		if _player.has_method("cancel_aim"):
@@ -316,6 +334,13 @@ func open_shop(player: CharacterBody3D, merchant: Node3D = null) -> void:
 		var crosshair = _player.get("cross_hair")
 		if crosshair and is_instance_valid(crosshair):
 			crosshair.visible = false
+
+	# Reuse PauseMenu features (pause world processes/particles, fade other UI, muffle audio)
+	# while keeping Shop UI, Merchant, and PlayerCamera active.
+	_begin_shop_pause_overlay()
+
+	# Play greeting voiceline immediately when player presses F/E to enter shop
+	play_voice("Enter_Shop")
 
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
@@ -362,6 +387,7 @@ func close_shop() -> void:
 
 		var on_cam_exited = func():
 			_is_transitioning = false
+			_end_shop_pause_overlay()
 			# Restore player control & capture cursor
 			if _player:
 				_player.set("is_in_shop", false)
@@ -397,6 +423,7 @@ func _switch_state(new_state: int) -> void:
 		ShopState.OPTIONS:
 			if _confirm_menu_tween and _confirm_menu_tween.is_valid():
 				_confirm_menu_tween.kill()
+			_set_confirm_viewport_active(false)
 			_set_screens_visible(true, false, false)
 			_update_bucket_frame_layout(true)
 			_hide_all_bucket_guns()
@@ -418,12 +445,14 @@ func _switch_state(new_state: int) -> void:
 			else:
 				if _confirm_menu_tween and _confirm_menu_tween.is_valid():
 					_confirm_menu_tween.kill()
+				_set_confirm_viewport_active(false)
 				_set_screens_visible(false, true, false)
 				var entering_from_options: bool = (prev_state != ShopState.CONFIRM)
 				_show_bucket_gun_for_item(_selected_item_index, true, 0.12 if entering_from_options else 0.0)
 		ShopState.CONFIRM:
 			if _confirm_menu_tween and _confirm_menu_tween.is_valid():
 				_confirm_menu_tween.kill()
+			_set_confirm_viewport_active(true)
 			# Keep Confirm Menu hidden until the bucket gun finishes popping up and disappears
 			_set_screens_visible(false, true, false)
 			_update_bucket_frame_layout(false)
@@ -1346,6 +1375,21 @@ func _isolate_viewport_3d(vp: SubViewport) -> void:
 	if get_viewport() and vp.find_world_3d() == get_viewport().find_world_3d():
 		vp.world_3d = World3D.new()
 
+func _set_confirm_viewport_active(active: bool) -> void:
+	var confirm_svc_vp := _confirm_viewport
+	if not confirm_svc_vp or not is_instance_valid(confirm_svc_vp):
+		confirm_svc_vp = get_node_or_null("StateRoot_Confirm/ConfirmCard/Margin/ConfirmVBox/WeaponPreviewFrame/TurntableSVC/TurntableViewport") as SubViewport
+		_confirm_viewport = confirm_svc_vp
+	if confirm_svc_vp:
+		confirm_svc_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+		if active:
+			var cam = confirm_svc_vp.find_child("Camera3D", true, false) as Camera3D
+			if cam:
+				cam.current = true
+		var dir_light = confirm_svc_vp.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+		if dir_light:
+			dir_light.visible = active
+
 func _set_shop_viewports_active(active: bool) -> void:
 	var buy_svc_vp = _bucket_viewport
 	if not buy_svc_vp:
@@ -1358,15 +1402,79 @@ func _set_shop_viewports_active(active: bool) -> void:
 		if dir_light:
 			dir_light.visible = active
 
-	var confirm_svc_vp = get_node_or_null("StateRoot_Confirm/ConfirmCard/Margin/ConfirmVBox/WeaponPreviewFrame/TurntableSVC/TurntableViewport") as SubViewport
-	if confirm_svc_vp:
-		confirm_svc_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
-		var cam = confirm_svc_vp.find_child("Camera3D", true, false) as Camera3D
-		if cam:
-			cam.current = true
-		var dir_light = confirm_svc_vp.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
-		if dir_light:
-			dir_light.visible = active
+	_set_confirm_viewport_active(active and current_state == ShopState.CONFIRM)
+
+func _get_pause_menu() -> Node:
+	var tree := get_tree()
+	if not tree:
+		return null
+	if tree.root.has_node("GameManager"):
+		var gm = tree.root.get_node("GameManager")
+		var pm = gm.get("pause_menu") as Node
+		if pm and is_instance_valid(pm):
+			return pm
+	var grouped := tree.get_first_node_in_group("pause_menu")
+	if grouped and is_instance_valid(grouped):
+		return grouped
+	return null
+
+func _begin_shop_pause_overlay() -> void:
+	if _pause_overlay_active:
+		return
+
+	var unpaused_nodes: Array[Node] = [self]
+	if _merchant and is_instance_valid(_merchant):
+		unpaused_nodes.append(_merchant)
+	if _player and is_instance_valid(_player):
+		var cam_ctrl = _player.get("camera") as Node
+		if cam_ctrl and is_instance_valid(cam_ctrl):
+			unpaused_nodes.append(cam_ctrl)
+
+	var pm := _get_pause_menu()
+	if pm and pm.has_method("begin_external_pause_overlay"):
+		pm.begin_external_pause_overlay(self, unpaused_nodes, true)
+		_pause_overlay_active = true
+		return
+
+	# Fallback when no PauseMenu is present in the scene
+	_fallback_unpaused_nodes.clear()
+	for target in unpaused_nodes:
+		if is_instance_valid(target):
+			_fallback_unpaused_nodes.append({
+				"node": target,
+				"process_mode": target.process_mode
+			})
+			target.process_mode = Node.PROCESS_MODE_ALWAYS
+	var tree := get_tree()
+	if tree:
+		tree.paused = true
+	if typeof(SoundManager) != TYPE_NIL and SoundManager.has_method("set_gameplay_paused"):
+		SoundManager.set_gameplay_paused(true)
+		_fallback_paused_audio = true
+	_pause_overlay_active = true
+
+func _end_shop_pause_overlay() -> void:
+	if not _pause_overlay_active:
+		return
+	_pause_overlay_active = false
+
+	var pm := _get_pause_menu()
+	if pm and pm.has_method("end_external_pause_overlay"):
+		pm.end_external_pause_overlay(self)
+
+	for entry in _fallback_unpaused_nodes:
+		var node := entry.get("node") as Node
+		if is_instance_valid(node):
+			node.process_mode = entry.get("process_mode", Node.PROCESS_MODE_INHERIT) as Node.ProcessMode
+	_fallback_unpaused_nodes.clear()
+
+	if _fallback_paused_audio and typeof(SoundManager) != TYPE_NIL and SoundManager.has_method("set_gameplay_paused"):
+		SoundManager.set_gameplay_paused(false)
+	_fallback_paused_audio = false
+
+	var tree := get_tree()
+	if tree and tree.paused and not (pm and pm.has_method("is_pause_menu_open") and pm.is_pause_menu_open()):
+		tree.paused = false
 
 func _bind_nodes() -> void:
 	if not state_options:
@@ -1378,7 +1486,7 @@ func _bind_nodes() -> void:
 
 	# Ensure CenterWindow has an empty panel background so the centered 3D Shop Bucket replaces it
 	var center_win = get_node_or_null("StateRoot_Options/CenterWindow") as PanelContainer
-	if center_win:
+	if center_win and not (center_win.get_theme_stylebox("panel") is StyleBoxEmpty):
 		center_win.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
 	# Bind and promote LeftCircularFrame to root so the Shop Bucket is shared between OPTIONS (center) and BUY (left)
@@ -1389,10 +1497,12 @@ func _bind_nodes() -> void:
 	if _bucket_frame and is_instance_valid(_bucket_frame):
 		_bucket_frame.clip_children = CanvasItem.CLIP_CHILDREN_DISABLED
 		_bucket_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_bucket_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		if not (_bucket_frame.get_theme_stylebox("panel") is StyleBoxEmpty):
+			_bucket_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		var svc = _bucket_frame.get_node_or_null("TurntableSVC") as SubViewportContainer
 		if svc:
 			svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			svc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		if _bucket_frame.get_parent() != self:
 			if _bucket_frame.get_parent():
 				_bucket_frame.get_parent().remove_child(_bucket_frame)
@@ -1432,15 +1542,36 @@ func _bind_nodes() -> void:
 	if not _item_list_vbox:
 		_item_list_vbox = get_node_or_null("StateRoot_BuyMenu/RightBuyCard/Margin/ContentVBox/ItemListVBox") as VBoxContainer
 
-	if _bucket_frame and not _bucket_viewport:
+	if _bucket_frame and (not _bucket_viewport or not is_instance_valid(_bucket_viewport)):
 		_bucket_viewport = _bucket_frame.get_node_or_null("TurntableSVC/TurntableViewport") as SubViewport
-	if _bucket_viewport:
+		_bucket_vp_configured = false
+	if _bucket_viewport and not _bucket_vp_configured:
+		_bucket_vp_configured = true
 		_isolate_viewport_3d(_bucket_viewport)
+		_bucket_viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		_bucket_viewport.scaling_3d_scale = bucket_viewport_scaling_3d
+		_bucket_viewport.screen_space_aa = bucket_viewport_aa
+		_bucket_viewport.msaa_3d = bucket_viewport_msaa
+		_bucket_viewport.msaa_2d = Viewport.MSAA_DISABLED
+		_bucket_viewport.anisotropic_filtering_level = bucket_viewport_anisotropy
+		_bucket_viewport.texture_mipmap_bias = bucket_viewport_mipmap_bias
+		_bucket_viewport.mesh_lod_threshold = 0.0
 		_setup_shop_bucket_viewport(_bucket_viewport)
 
-	var confirm_svc_vp = get_node_or_null("StateRoot_Confirm/ConfirmCard/Margin/ConfirmVBox/WeaponPreviewFrame/TurntableSVC/TurntableViewport") as SubViewport
-	if confirm_svc_vp:
-		_isolate_viewport_3d(confirm_svc_vp)
+	if not _confirm_viewport or not is_instance_valid(_confirm_viewport):
+		_confirm_viewport = get_node_or_null("StateRoot_Confirm/ConfirmCard/Margin/ConfirmVBox/WeaponPreviewFrame/TurntableSVC/TurntableViewport") as SubViewport
+		_confirm_vp_configured = false
+	if _confirm_viewport and not _confirm_vp_configured:
+		_confirm_vp_configured = true
+		_isolate_viewport_3d(_confirm_viewport)
+		_confirm_viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		_confirm_viewport.scaling_3d_scale = confirm_viewport_scaling_3d
+		_confirm_viewport.screen_space_aa = confirm_viewport_aa
+		_confirm_viewport.msaa_3d = confirm_viewport_msaa
+		_confirm_viewport.msaa_2d = Viewport.MSAA_DISABLED
+		_confirm_viewport.anisotropic_filtering_level = confirm_viewport_anisotropy
+		_confirm_viewport.texture_mipmap_bias = confirm_viewport_mipmap_bias
+		_confirm_viewport.mesh_lod_threshold = 0.0
 
 	if not _shop_inventories and _bucket_viewport:
 		_shop_inventories = _bucket_viewport.find_child("Shop Inventories", true, false) as Node3D
@@ -1485,19 +1616,28 @@ func _update_bucket_frame_layout(in_options: bool) -> void:
 	var bucket_cam = _bucket_viewport.find_child("ShopCamera", true, false) as Camera3D if _bucket_viewport else null
 	var bucket_root = _bucket_viewport.find_child("Blue Bucket", true, false) as Node3D if _bucket_viewport else null
 
+	# Keep the SubViewport at a constant size and scale the frame Control instead,
+	# avoiding Godot 4.8 SubViewport reallocation/VRAM retention on state changes.
+	var fixed_sz := Vector2(maxf(options_bucket_window_size.x, 1.0), maxf(options_bucket_window_size.y, 1.0))
+	var svc := _bucket_frame.get_node_or_null("TurntableSVC") as SubViewportContainer
+	if _bucket_viewport and (not svc or not svc.stretch):
+		var fixed_size_i := Vector2i(fixed_sz)
+		if _bucket_viewport.size != fixed_size_i:
+			_bucket_viewport.size = fixed_size_i
+
+	_bucket_frame.pivot_offset = Vector2.ZERO
 	if in_options:
 		# Center of the screen behind BUY / TUNE / SELL options and yellow slice beams
 		_bucket_frame.anchor_left = 0.5
 		_bucket_frame.anchor_top = 0.5
 		_bucket_frame.anchor_right = 0.5
 		_bucket_frame.anchor_bottom = 0.5
-		var half_sz = options_bucket_window_size * 0.5
+		var half_sz = fixed_sz * 0.5
 		_bucket_frame.offset_left = -half_sz.x + options_bucket_offset.x
 		_bucket_frame.offset_top = -half_sz.y + options_bucket_offset.y
 		_bucket_frame.offset_right = half_sz.x + options_bucket_offset.x
 		_bucket_frame.offset_bottom = half_sz.y + options_bucket_offset.y
-		if _bucket_viewport:
-			_bucket_viewport.size = Vector2i(options_bucket_window_size)
+		_bucket_frame.scale = Vector2.ONE
 		if bucket_cam:
 			bucket_cam.fov = options_camera_fov
 		if bucket_root:
@@ -1510,10 +1650,12 @@ func _update_bucket_frame_layout(in_options: bool) -> void:
 		_bucket_frame.anchor_bottom = 0.5
 		_bucket_frame.offset_left = buy_bucket_position.x
 		_bucket_frame.offset_top = buy_bucket_position.y
-		_bucket_frame.offset_right = buy_bucket_position.x + buy_bucket_window_size.x
-		_bucket_frame.offset_bottom = buy_bucket_position.y + buy_bucket_window_size.y
-		if _bucket_viewport:
-			_bucket_viewport.size = Vector2i(buy_bucket_window_size)
+		_bucket_frame.offset_right = buy_bucket_position.x + fixed_sz.x
+		_bucket_frame.offset_bottom = buy_bucket_position.y + fixed_sz.y
+		_bucket_frame.scale = Vector2(
+			maxf(buy_bucket_window_size.x, 1.0) / fixed_sz.x,
+			maxf(buy_bucket_window_size.y, 1.0) / fixed_sz.y
+		)
 		if bucket_cam:
 			bucket_cam.fov = buy_camera_fov
 		if bucket_root:
@@ -1765,6 +1907,7 @@ func _play_confirm_menu_pop_out() -> void:
 		if confirm_shotgun_pivot and is_instance_valid(confirm_shotgun_pivot):
 			confirm_shotgun_pivot.visible = false
 			confirm_shotgun_pivot.scale = Vector3.ONE
+		_set_confirm_viewport_active(false)
 		if current_state == ShopState.BUY:
 			_show_bucket_gun_for_item(_selected_item_index, true, 0.0)
 	)
@@ -1886,7 +2029,7 @@ func _setup_shop_bucket_viewport(vp: SubViewport) -> void:
 	# Ensure viewport has transparent background
 	vp.transparent_bg = true
 
-	# Ensure camera inside bucket is active with transparent background
+	# Ensure camera inside bucket is active with transparent background + sky IBL reflections
 	var bucket_cam = vp.find_child("ShopCamera", true, false) as Camera3D
 	if bucket_cam:
 		bucket_cam.current = true
@@ -1895,24 +2038,34 @@ func _setup_shop_bucket_viewport(vp: SubViewport) -> void:
 			env = Environment.new()
 			bucket_cam.environment = env
 		env.background_mode = Environment.BG_CLEAR_COLOR
+		if not env.sky:
+			var sky_mat := ProceduralSkyMaterial.new()
+			sky_mat.sky_top_color = Color(0.22, 0.58, 0.96, 1.0)
+			sky_mat.sky_horizon_color = Color(0.82, 0.94, 1.0, 1.0)
+			sky_mat.sky_curve = 0.16
+			sky_mat.sky_energy_multiplier = 1.0
+			sky_mat.ground_bottom_color = Color(0.14, 0.38, 0.62, 1.0)
+			sky_mat.ground_horizon_color = Color(0.58, 0.82, 0.96, 1.0)
+			sky_mat.sun_angle_max = 3.5
+			sky_mat.sun_curve = 0.08
+			sky_mat.use_debanding = false
+			var shop_sky := Sky.new()
+			shop_sky.sky_material = sky_mat
+			shop_sky.radiance_size = Sky.RADIANCE_SIZE_64
+			shop_sky.process_mode = Sky.PROCESS_MODE_AUTOMATIC
+			env.sky = shop_sky
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = Color(0.8, 0.9, 1.0, 1.0)
 		env.ambient_light_energy = 1.0
 
-	# Ensure lighting in isolated SubViewport
+	# Ensure lighting in isolated SubViewport (angled so sun & specular glint catch the water surface)
 	var dir_light = vp.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
 	if not dir_light:
 		dir_light = DirectionalLight3D.new()
 		dir_light.name = "DirectionalLight3D"
-		dir_light.transform = Transform3D(
-			Basis(
-				Vector3(0.866025, -0.353553, 0.353553),
-				Vector3(0.0, 0.707107, 0.707107),
-				Vector3(-0.5, -0.612372, 0.612372)
-			),
-			Vector3(1.5, 2.5, 2.0)
-		)
 		dir_light.light_color = Color(1.0, 0.98, 0.9, 1.0)
-		dir_light.light_energy = 1.5
 		vp.add_child(dir_light)
+	dir_light.light_energy = 1.35
+	dir_light.rotation_degrees = Vector3(-52.0, 150.0, 0.0)
 	dir_light.visible = _is_open

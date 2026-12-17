@@ -37,6 +37,7 @@
 [ext_resource type="Script" uid="uid://csb5rjr8osoa3" path="res://scripts/enemy/enemy_spawner.gd" id="35_cnotd"]
 [ext_resource type="PackedScene" uid="uid://c2ngdti12b078" path="res://scenes/enemy/MMeleeZom.tscn" id="35_qkoys"]
 [ext_resource type="PackedScene" uid="uid://dwsg88o0s1s4i" path="res://scenes/enemy/FMeleeZom.tscn" id="37_wsg6d"]
+[ext_resource type="PackedScene" uid="uid://c8b4ywnbga16" path="res://scenes/Merchant/Water Merchant.tscn" id="38_wsg6d"]
 
 [sub_resource type="Gradient" id="Gradient_qkoys"]
 offsets = PackedFloat32Array(0.48, 0.6)
@@ -751,3 +752,6 @@ transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -19.
 
 [node name="MMeleeZom7" parent="." unique_id=1136725548 instance=ExtResource("35_qkoys")]
 transform = Transform3D(1, 0, 1.7484555e-07, 0, 1, 0, -1.7484555e-07, 0, 1, -21.126001, -0.0035179257, 18.311996)
+
+[node name="Merchant" parent="." unique_id=1212309751 instance=ExtResource("38_wsg6d")]
+transform = Transform3D(-1.3, 0, -1.9629454e-07, 0, 1.3, 0, 1.9629454e-07, 0, -1.3, -24, 0, 16)

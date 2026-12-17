@@ -149,35 +149,35 @@ vec3 reconstructWorldPosition(float depth, mat4 model_view, mat4 inv_proj, vec2 
 
 #ifndef NAIVE_NORMAL_RECONSTRUCTION
 vec3 reconstructWorldNormal(sampler2D depth_tex, mat4 model_view, mat4 inv_proj, vec2 screen_uv, mat4 world, mat4 inv_cam, vec2 viewport_size) {
-    vec2 e = vec2(1.0 / viewport_size);
-    float c0 = texture(depth_tex, screen_uv                ).r;
-    float l2 = texture(depth_tex, screen_uv - vec2(2,0) * e).r;
-    float l1 = texture(depth_tex, screen_uv - vec2(1,0) * e).r;
-    float r1 = texture(depth_tex, screen_uv + vec2(1,0) * e).r;
-    float r2 = texture(depth_tex, screen_uv + vec2(2,0) * e).r;
-    float b2 = texture(depth_tex, screen_uv - vec2(0,2) * e).r;
-    float b1 = texture(depth_tex, screen_uv - vec2(0,1) * e).r;
-    float t1 = texture(depth_tex, screen_uv + vec2(0,1) * e).r;
-    float t2 = texture(depth_tex, screen_uv + vec2(0,2) * e).r;
-    
-    float dl = abs(l1 * l2 / (2.0 * l2 - l1) - c0);
-    float dr = abs(r1 * r2 / (2.0 * r2 - r1) - c0);
-    float db = abs(b1 * b2 / (2.0 * b2 - b1) - c0);
-    float dt = abs(t1 * t2 / (2.0 * t2 - t1) - c0);
-    
-    vec3 ce = reconstructWorldPosition(c0, model_view, inv_proj, screen_uv, world, inv_cam);
+	vec2 e = vec2(1.0 / viewport_size);
+	float c0 = texture(depth_tex, screen_uv                ).r;
+	float l2 = texture(depth_tex, screen_uv - vec2(2,0) * e).r;
+	float l1 = texture(depth_tex, screen_uv - vec2(1,0) * e).r;
+	float r1 = texture(depth_tex, screen_uv + vec2(1,0) * e).r;
+	float r2 = texture(depth_tex, screen_uv + vec2(2,0) * e).r;
+	float b2 = texture(depth_tex, screen_uv - vec2(0,2) * e).r;
+	float b1 = texture(depth_tex, screen_uv - vec2(0,1) * e).r;
+	float t1 = texture(depth_tex, screen_uv + vec2(0,1) * e).r;
+	float t2 = texture(depth_tex, screen_uv + vec2(0,2) * e).r;
+	
+	float dl = abs(l1 * l2 / (2.0 * l2 - l1) - c0);
+	float dr = abs(r1 * r2 / (2.0 * r2 - r1) - c0);
+	float db = abs(b1 * b2 / (2.0 * b2 - b1) - c0);
+	float dt = abs(t1 * t2 / (2.0 * t2 - t1) - c0);
+	
+	vec3 ce = reconstructWorldPosition(c0, model_view, inv_proj, screen_uv, world, inv_cam);
 
-    vec3 dpdx = (dl<dr) ?  ce-reconstructWorldPosition(l1, model_view, inv_proj, screen_uv - vec2(1,0) * e, world, inv_cam) : 
-                          -ce+reconstructWorldPosition(r1, model_view, inv_proj, screen_uv + vec2(1,0) * e, world, inv_cam) ;
-    vec3 dpdy = (db<dt) ?  ce-reconstructWorldPosition(b1, model_view, inv_proj, screen_uv - vec2(0,1) * e, world, inv_cam) : 
-                          -ce+reconstructWorldPosition(t1, model_view, inv_proj, screen_uv + vec2(0,1) * e, world, inv_cam) ;
+	vec3 dpdx = (dl<dr) ?  ce-reconstructWorldPosition(l1, model_view, inv_proj, screen_uv - vec2(1,0) * e, world, inv_cam) : 
+						  -ce+reconstructWorldPosition(r1, model_view, inv_proj, screen_uv + vec2(1,0) * e, world, inv_cam) ;
+	vec3 dpdy = (db<dt) ?  ce-reconstructWorldPosition(b1, model_view, inv_proj, screen_uv - vec2(0,1) * e, world, inv_cam) : 
+						  -ce+reconstructWorldPosition(t1, model_view, inv_proj, screen_uv + vec2(0,1) * e, world, inv_cam) ;
 
-    return normalize(cross(dpdx,dpdy));
+	return normalize(cross(dpdx,dpdy));
 }
 #else
 vec3 reconstructWorldNormal(sampler2D depth_tex, mat4 model_view, mat4 inv_proj, vec2 screen_uv, mat4 world, mat4 inv_cam, vec2 viewport_size) {
-    vec3 pos = reconstructWorldPosition(texture(depth_tex, screen_uv).x, model_view, inv_proj, screen_uv, world, inv_cam);
-    return normalize(cross(dFdx(pos), dFdy(pos)));
+	vec3 pos = reconstructWorldPosition(texture(depth_tex, screen_uv).x, model_view, inv_proj, screen_uv, world, inv_cam);
+	return normalize(cross(dFdx(pos), dFdy(pos)));
 }
 #endif//!NAIVE_NORMAL_RECONSTRUCTION
 
@@ -236,7 +236,7 @@ void vertex() {
 	POSITION = vec4(VERTEX, 1.0);
 	
 #ifdef SUPPORT_MOBILE
-    model_view_matrix = INV_VIEW_MATRIX * mat4(VIEW_MATRIX[0],VIEW_MATRIX[1],VIEW_MATRIX[2],VIEW_MATRIX[3]);;
+	model_view_matrix = INV_VIEW_MATRIX * mat4(VIEW_MATRIX[0],VIEW_MATRIX[1],VIEW_MATRIX[2],VIEW_MATRIX[3]);;
 #endif
 }
 

@@ -1,8 +1,5 @@
 [gd_scene format=3 uid="uid://bcd0it5645w8j"]
 
-[sub_resource type="Resource" id="Resource_jwkyc"]
-metadata/__load_path__ = "res://assets/BinbunVFX/beam_vfx/src/script/vfx_beam_controller.gd"
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_2lygp"]
 
 [sub_resource type="SphereMesh" id="SphereMesh_8nl8c"]
@@ -129,7 +126,6 @@ alpha_curve = SubResource("CurveTexture_2segj")
 radius = 0.1
 
 [node name="BaseBeamVFX" type="Node3D" unique_id=335639217]
-script = SubResource("Resource_jwkyc")
 
 [node name="BeamStart" type="MeshInstance3D" parent="." unique_id=1923619505]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.001, -0.006, 0)

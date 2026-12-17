@@ -43,7 +43,7 @@ func _enter() -> void:
 	SoundManager.play_3d("leon_gethit", owner)
 	
 	# Play Anchalee worried voiceline 1.0 second after player gets hit
-	var timer = owner.get_tree().create_timer(1.0)
+	var timer = owner.get_tree().create_timer(1.0, false)
 	timer.timeout.connect(func():
 		var followers = owner.get_tree().get_nodes_in_group("Anchalee")
 		if followers.size() > 0:

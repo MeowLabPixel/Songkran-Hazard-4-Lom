@@ -152,7 +152,7 @@ func play(is_player: bool = false, is_crit: bool = false, is_weakpoint: bool = f
 	if auto_free_on_play:
 		var tree = get_tree()
 		if tree:
-			tree.create_timer(auto_free_delay).timeout.connect(func():
+			tree.create_timer(auto_free_delay, false).timeout.connect(func():
 				if is_instance_valid(self):
 					queue_free()
 			)

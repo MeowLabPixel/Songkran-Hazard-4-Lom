@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ob0rr8anuuky"
-path.s3tc="res://.godot/imported/BTS_Train_BaseColor.png-914f74e832736b2c45e0b76c5bb8d9cf.s3tc.ctex"
+path.s3tc="res://.godot/imported/BTS_Train_BaseColor.png-5a3bab17888b1808df0b3b86b5d9f7bb.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,13 +11,14 @@ metadata={
 
 [deps]
 
-source_file="res://map/BTS_Train/textures/BTS_Train_BaseColor.png"
-dest_files=["res://.godot/imported/BTS_Train_BaseColor.png-914f74e832736b2c45e0b76c5bb8d9cf.s3tc.ctex"]
+source_file="res://map/BTS_Train/Textures/BTS_Train_BaseColor.png"
+dest_files=["res://.godot/imported/BTS_Train_BaseColor.png-5a3bab17888b1808df0b3b86b5d9f7bb.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
 compress/high_quality=false
+compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
@@ -26,6 +27,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
+mipmaps/preserve_alpha_test_coverage=false
+mipmaps/alpha_test_threshold=0.5
 roughness/mode=0
 roughness/src_normal=""
 process/channel_remap/red=0

@@ -73,7 +73,7 @@ func fire_projectiles():
 		# Wait
 		var tree := get_tree()
 		if tree:
-			await tree.create_timer(0.18).timeout
+			await tree.create_timer(0.18, false).timeout
 		else:
 			return
 		current_spread = min_spread * 0.6

@@ -375,6 +375,10 @@ var _vat_variants: Array[Dictionary] = [{}, {}, {}, {}, {}]
 var _gun_prop_variant: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _vat_clock: float = 0.0
+# Shared pause-aware clock & per-frame material dedup across all CrowdVATSpawner instances
+static var _shared_vat_clock: float = 0.0
+static var _shared_vat_clock_frame: int = -1
+static var _synced_vat_mat_ids: Dictionary = {}
 var _active_vat_actions: Array[Dictionary] = []
 
 var _shot_timer: float = 0.0
@@ -525,9 +529,14 @@ func _process(delta: float) -> void:
 	if Engine.is_editor_hint() or _vat_variants[0].is_empty():
 		return
 
-	_vat_clock += delta
+	var frame := Engine.get_process_frames()
+	if frame != _shared_vat_clock_frame:
+		_shared_vat_clock_frame = frame
+		_shared_vat_clock += delta
+		_synced_vat_mat_ids.clear()
+	_vat_clock = _shared_vat_clock
 	if _within_render_dist and not _is_spawner_fully_culled():
-		_sync_specialist_vat_clocks()
+		_sync_all_vat_clocks()
 	_update_hit_reactions(delta)
 	_update_vat_actions(delta)
 	_update_balloon_pops(delta)
@@ -1556,7 +1565,8 @@ func _sync_spawner_visibility_state() -> void:
 		mm_inst.visible = not fully_hidden
 	_apply_vat_shadow_state()
 	if was_hidden and not fully_hidden:
-		_sync_specialist_vat_clocks()
+		_vat_clock = _shared_vat_clock
+		_sync_all_vat_clocks(true)
 		_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
 		_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
 
@@ -2033,15 +2043,18 @@ func _update_specialist_lod() -> void:
 
 	var shadow_cutoff := max_render_distance if keep_front_row_shadow else shadow_active_distance
 	var new_shadows := dist_to_edge <= (shadow_cutoff + 2.0)
+	var shadows_enabled_now := false
 	if new_shadows != _shadows_active:
 		_shadows_active = new_shadows
 		_apply_vat_shadow_state()
 		if new_shadows:
+			shadows_enabled_now = true
 			_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
 			_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
 
 	var outline_cutoff := max_render_distance if keep_front_row_outline else outline_active_distance
 	var new_outlines := dist_to_edge <= (outline_cutoff + 2.0)
+	var outlines_enabled_now := false
 	if new_outlines != _outlines_active:
 		_outlines_active = new_outlines
 		for mm_inst in _all_vat_mm_instances():
@@ -2053,8 +2066,12 @@ func _update_specialist_lod() -> void:
 					_cached_next_passes[mat] = mat.next_pass
 					mat.next_pass = null
 		if new_outlines:
+			outlines_enabled_now = true
 			_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
 			_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
+
+	if shadows_enabled_now or outlines_enabled_now:
+		_sync_all_vat_clocks(true)
 
 	if not _is_spawner_fully_culled() and (_outlines_active or _shadows_active):
 		if not (_last_lod_ref_pos is Vector3) or cam_world.distance_squared_to(_last_lod_ref_pos) > 0.0025:
@@ -2064,30 +2081,33 @@ func _update_specialist_lod() -> void:
 			_update_front_row_mask(cam_world)
 
 
-func _set_mm_vat_clock(mm_inst: Variant) -> void:
+func _set_mm_vat_clock(mm_inst: Variant, force: bool = false) -> void:
 	if not (mm_inst is MultiMeshInstance3D):
 		return
 	var mat := (mm_inst as MultiMeshInstance3D).material_override as ShaderMaterial
 	if not mat:
 		return
+	var mat_id := mat.get_instance_id()
+	if not force and _synced_vat_mat_ids.has(mat_id):
+		return
+	_synced_vat_mat_ids[mat_id] = true
 	mat.set_shader_parameter("vat_time_override", _vat_clock)
 	var next_mat := mat.next_pass as ShaderMaterial
 	if next_mat:
 		next_mat.set_shader_parameter("vat_time_override", _vat_clock)
 
 
-func _sync_specialist_vat_clocks() -> void:
-	if _vat_variants.size() > 3:
-		_set_mm_vat_clock(_vat_variants[3].get("mm_inst"))
-		var sm3 := _vat_variants[3].get("shadow_mat") as ShaderMaterial
-		if sm3 and _shadows_active:
-			sm3.set_shader_parameter("vat_time_override", _vat_clock)
-	_set_mm_vat_clock(_gun_prop_variant.get("mm_inst"))
-	if _vat_variants.size() > 4:
-		_set_mm_vat_clock(_vat_variants[4].get("mm_inst"))
-		var sm4 := _vat_variants[4].get("shadow_mat") as ShaderMaterial
-		if sm4 and _shadows_active:
-			sm4.set_shader_parameter("vat_time_override", _vat_clock)
+func _sync_all_vat_clocks(force: bool = false) -> void:
+	for v in _vat_variants:
+		if v.is_empty():
+			continue
+		_set_mm_vat_clock(v.get("mm_inst"), force)
+		if _shadows_active:
+			var sm := v.get("shadow_mat") as ShaderMaterial
+			if sm:
+				sm.set_shader_parameter("vat_time_override", _vat_clock)
+	if not _gun_prop_variant.is_empty():
+		_set_mm_vat_clock(_gun_prop_variant.get("mm_inst"), force)
 
 
 func _has_active_vat_gunners() -> bool:
@@ -3040,11 +3060,11 @@ func _sync_vat_material_meta(mm_inst: MultiMeshInstance3D, meta: Dictionary, sha
 	var tex_w := int(meta.get("tex_width", 1024))
 	var rows := int(meta.get("rows_per_frame", 1))
 	var fps := float(meta.get("fps", 24.0))
+	var time_override := -1.0 if Engine.is_editor_hint() else _shared_vat_clock
 	mat.set_shader_parameter("vat_tex_width", tex_w)
 	mat.set_shader_parameter("vat_rows_per_frame", rows)
 	mat.set_shader_parameter("vat_fps", fps)
-	if Engine.is_editor_hint():
-		mat.set_shader_parameter("vat_time_override", -1.0)
+	mat.set_shader_parameter("vat_time_override", time_override)
 	var next_mat := mat.next_pass as ShaderMaterial
 	if not next_mat and _cached_next_passes.has(mat):
 		next_mat = _cached_next_passes[mat] as ShaderMaterial
@@ -3053,8 +3073,7 @@ func _sync_vat_material_meta(mm_inst: MultiMeshInstance3D, meta: Dictionary, sha
 		next_mat.set_shader_parameter("vat_tex_width", tex_w)
 		next_mat.set_shader_parameter("vat_rows_per_frame", rows)
 		next_mat.set_shader_parameter("vat_fps", fps)
-		if Engine.is_editor_hint():
-			next_mat.set_shader_parameter("vat_time_override", -1.0)
+		next_mat.set_shader_parameter("vat_time_override", time_override)
 	if shadow_mat:
 		var pos_tex: Variant = mat.get_shader_parameter("vat_pos_tex")
 		if pos_tex != null:
@@ -3062,8 +3081,7 @@ func _sync_vat_material_meta(mm_inst: MultiMeshInstance3D, meta: Dictionary, sha
 		shadow_mat.set_shader_parameter("vat_tex_width", tex_w)
 		shadow_mat.set_shader_parameter("vat_rows_per_frame", rows)
 		shadow_mat.set_shader_parameter("vat_fps", fps)
-		if Engine.is_editor_hint():
-			shadow_mat.set_shader_parameter("vat_time_override", -1.0)
+		shadow_mat.set_shader_parameter("vat_time_override", time_override)
 
 
 func _sync_hit_reaction_params() -> void:

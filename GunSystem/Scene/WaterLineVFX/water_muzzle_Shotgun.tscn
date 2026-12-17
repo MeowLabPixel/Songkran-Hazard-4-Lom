@@ -25,8 +25,8 @@ shader_parameter/edge_softness = 0.0
 lightmap_size_hint = Vector2i(33, 24)
 flip_faces = true
 top_radius = 0.3
-bottom_radius = 1.005
-height = 2.1
+bottom_radius = 2.24
+height = 1.555
 cap_bottom = false
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_7rinx"]
@@ -85,7 +85,7 @@ shader_parameter/emission = 0.36999999172976
 shader_parameter/is_tertiary = true
 shader_parameter/open_amount = 1.0
 shader_parameter/speed_scale = 0.999999977648
-shader_parameter/edge_softness = 0.4499999899416
+shader_parameter/edge_softness = 0.999999977648
 
 [sub_resource type="Curve" id="Curve_7rinx"]
 
@@ -307,6 +307,7 @@ point_count = 2
 curve = SubResource("Curve_65hu2")
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_il5n0"]
+emission_shape_offset = Vector3(0, 0, 0.4)
 spread = 180.0
 initial_velocity_min = 5.0
 initial_velocity_max = 5.5
@@ -332,7 +333,7 @@ tracks/0/enabled = true
 tracks/0/path = NodePath("Node3D")
 tracks/0/interp = 1
 tracks/0/loop_wrap = true
-tracks/0/keys = PackedFloat32Array(0, 1, 0.001, 0.001, 0.001, 0.01, 1, 1.1, 1.1, 1.1, 0.06666667, 1, 1.1, 1.1, 1.1, 0.15, 1, 0.001, 0.001, 0.001)
+tracks/0/keys = PackedFloat32Array(0, 1, 1.1, 1.1, 1.1, 0.06666667, 1, 1.1, 1.1, 1.1, 0.15, 1, 0.001, 0.001, 0.001)
 tracks/1/type = "value"
 tracks/1/imported = false
 tracks/1/enabled = true
@@ -352,10 +353,10 @@ tracks/2/path = NodePath("Node3D/BeamFlare4:scale")
 tracks/2/interp = 1
 tracks/2/loop_wrap = true
 tracks/2/keys = {
-"times": PackedFloat32Array(0, 0.01, 0.095097594),
-"transitions": PackedFloat32Array(1, 1, 1),
+"times": PackedFloat32Array(0, 0.033333335),
+"transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(1.17, 1.395, 2.86), Vector3(3, 1.811, 4.2), Vector3(0, 0, 0)]
+"values": [Vector3(3, 1.811, 4.2), Vector3(0, 0, 0)]
 }
 tracks/3/type = "value"
 tracks/3/imported = false
@@ -364,10 +365,10 @@ tracks/3/path = NodePath("Node3D/BeamFlare4:position")
 tracks/3/interp = 1
 tracks/3/loop_wrap = true
 tracks/3/keys = {
-"times": PackedFloat32Array(0.01, 0.095097594),
+"times": PackedFloat32Array(0, 0.033333335),
 "transitions": PackedFloat32Array(1, 1),
 "update": 0,
-"values": [Vector3(0, -0.017, -3.302), Vector3(0, -0.017, 0.198)]
+"values": [Vector3(0, -0.017, -3.3), Vector3(0, -0.017, 0.198)]
 }
 tracks/4/type = "value"
 tracks/4/imported = false
@@ -453,7 +454,7 @@ transform = Transform3D(0.1, -8.2173044e-32, 1.3877791e-17, 0, 0.1, 5.9211907e-1
 transform = Transform3D(1, 0, 1.323489e-23, 0, 1, 0, -1.323489e-23, 0, 1, 0, 0, 0)
 
 [node name="BeamFlare1" type="MeshInstance3D" parent="Node3D" unique_id=496147892]
-transform = Transform3D(1.0000001, 1.323489e-23, 0, 0, -4.3711392e-08, -1.0000001, 1.323489e-23, 1, -4.371139e-08, -1.323489e-23, -1.2705494e-21, -1)
+transform = Transform3D(1.0000001, 1.323489e-23, 3.9443045e-31, -1.880791e-37, -4.3711392e-08, -1.0000001, 2.646978e-23, 0.99999994, -4.371139e-08, -2.5587237e-17, -1.091723e-15, -0.81562465)
 layers = 9
 sorting_offset = 1.0
 material_override = SubResource("ShaderMaterial_evm2p")
@@ -461,7 +462,7 @@ cast_shadow = 0
 mesh = SubResource("CylinderMesh_0tm5n")
 
 [node name="BeamFlare2" type="MeshInstance3D" parent="Node3D" unique_id=1140700516]
-transform = Transform3D(1, -1.3877793e-16, 1.3877792e-16, 1.3877793e-16, -4.371139e-08, -1, 1.3877793e-16, 1, -4.371139e-08, 6.9475614e-17, 2.9642926e-15, -0.5006244)
+transform = Transform3D(0.9999997, -1.3877792e-16, 1.3877785e-16, 1.3877793e-16, -4.371139e-08, -0.9999997, 1.3877792e-16, 0.9999997, -4.371139e-08, 6.9475614e-17, 2.9642924e-15, -0.5006244)
 sorting_offset = 2.0
 material_override = SubResource("ShaderMaterial_7rinx")
 cast_shadow = 0
@@ -523,7 +524,7 @@ lifetime = 2.0
 interp_to_end = 0.06
 one_shot = true
 preprocess = 0.2
-speed_scale = 1.3
+speed_scale = 1.8
 explosiveness = 1.0
 randomness = 1.0
 fixed_fps = 60

@@ -114,7 +114,7 @@ func quick_turn():
 
 	# Safety fallback: if animation/anim_done doesn't fire, ensure we exit quick turn
 	var fallback_time: float = owner.quick_turn_speed + 0.6
-	var timer := get_tree().create_timer(fallback_time)
+	var timer := get_tree().create_timer(fallback_time, false)
 	timer.timeout.connect(_qt_fallback_timeout)
 	
 func _state_input(event: InputEvent) -> void:

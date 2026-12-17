@@ -289,7 +289,7 @@ func _schedule_pooled_vfx_hide(vfx_node: Node3D, delay: float) -> void:
 	vfx_node.set_meta("_vfx_gen", gen)
 	var tree := get_tree()
 	if tree:
-		tree.create_timer(delay).timeout.connect(func():
+		tree.create_timer(delay, false).timeout.connect(func():
 			if is_instance_valid(vfx_node) and int(vfx_node.get_meta("_vfx_gen", 0)) == gen:
 				vfx_node.visible = false
 		)
@@ -1093,7 +1093,7 @@ func _draw_debug_raycast(start: Vector3, end: Vector3, is_hit: bool) -> void:
 		sphere_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		debug_root.add_child(sphere_instance)
 		
-	tree.create_timer(3.0).timeout.connect(func():
+	tree.create_timer(3.0, false).timeout.connect(func():
 		if is_instance_valid(debug_root):
 			debug_root.queue_free()
 	)

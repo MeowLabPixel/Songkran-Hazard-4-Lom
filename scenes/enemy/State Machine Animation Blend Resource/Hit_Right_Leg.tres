@@ -30,7 +30,7 @@ loop_mode = 0
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_irqx0"]
 animation = &"Hit RightLeg act 2 (Slipping_Ilde)"
 use_custom_timeline = true
-timeline_length = 1.5999999999999999
+timeline_length = 1.6
 stretch_time_scale = false
 start_offset = 0.0
 loop_mode = 0
@@ -38,7 +38,7 @@ loop_mode = 0
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_rx5lt"]
 animation = &"Hit RightLeg act 2 (Slipping_Ilde)"
 use_custom_timeline = true
-timeline_length = 1.5999999999999999
+timeline_length = 1.6
 stretch_time_scale = false
 start_offset = 0.0
 loop_mode = 0

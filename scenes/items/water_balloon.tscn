@@ -619,7 +619,8 @@ void fragment() {
 		proximity_view_pos.xyz /= proximity_view_pos.w;
 		ALPHA *= clamp(1.0 - smoothstep(proximity_view_pos.z + proximity_fade_distance, proximity_view_pos.z, VERTEX.z), 0.0, 1.0);
 	}
-}"
+}
+"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_dy42r"]
 render_priority = 0

@@ -1,4 +1,4 @@
-[gd_resource type="AnimationLibrary" format=3]
+[gd_resource type="AnimationLibrary" format=3 uid="uid://bflgdgj20e0f1"]
 
 [sub_resource type="Animation" id="Animation_uk026"]
 resource_name = "HIT Leg act 5 (get_up )"

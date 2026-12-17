@@ -534,7 +534,7 @@ func play_2d(event_name: String, start_offset: float = 0.0, duration: float = -1
 			
 	# Apply duration limit / automatic cleanup
 	if final_duration > 0.0:
-		var timer = get_tree().create_timer(final_duration)
+		var timer = get_tree().create_timer(final_duration, false)
 		timer.timeout.connect(func(): _on_player_finished(player, event, parallel_player))
 	else:
 		player.finished.connect(func(): _on_player_finished(player, event, parallel_player))

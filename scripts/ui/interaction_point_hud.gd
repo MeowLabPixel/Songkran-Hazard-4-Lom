@@ -259,6 +259,7 @@ func _ensure_defaults() -> void:
 
 func _ready() -> void:
 	_ensure_defaults()
+	add_to_group("interaction_point_hud")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not Engine.is_editor_hint():
 		set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -475,6 +476,12 @@ func _get_enemy_style() -> Dictionary:
 		"prompt_font_size": enemy_prompt_font_size,
 		"pulse_scale_amount": enemy_pulse_scale_amount,
 	}
+
+func get_prompt_style(category: String = "interactable") -> Dictionary:
+	_ensure_defaults()
+	if category == "enemy":
+		return _get_enemy_style()
+	return _get_interactable_style()
 
 # -----------------------------------------------------------------------------
 # Editor Live Preview (Two Categories Side-by-Side in Rows)

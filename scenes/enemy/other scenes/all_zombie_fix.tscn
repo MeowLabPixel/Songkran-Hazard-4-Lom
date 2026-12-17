@@ -79,70 +79,70 @@ size = Vector3(0.30628967, 0.17455387, 0.17154694)
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 script = ExtResource("2_qof7f")
 
-[node name="Skeleton3D" parent="rig_001" parent_id_path=PackedInt32Array(1025897828) index="0" unique_id=612810231]
-bones/0/position = Vector3(-2.1085714e-10, 0.9311731, -0.041202478)
-bones/0/rotation = Quaternion(0.109910145, 1.18487044e-07, 1.3102288e-08, 0.99394155)
-bones/0/scale = Vector3(1, 1, 1)
-bones/1/rotation = Quaternion(-0.017986618, -2.144053e-15, -4.28834e-09, 0.99983823)
-bones/1/scale = Vector3(1, 0.99999976, 0.9999999)
-bones/2/rotation = Quaternion(-0.10784382, -1.1851401e-07, -3.8567947e-08, 0.99416786)
-bones/2/scale = Vector3(1, 1.0000001, 0.99999994)
-bones/3/rotation = Quaternion(-0.08514431, 1.1383708e-07, 1.5083085e-08, 0.99636865)
-bones/3/scale = Vector3(1, 1, 1.0000002)
-bones/4/rotation = Quaternion(0.67949337, 2.62385e-07, 4.050096e-07, 0.7336817)
-bones/5/rotation = Quaternion(-0.48634186, -3.1248408e-07, -2.8988222e-07, 0.8737686)
-bones/6/rotation = Quaternion(-0.13757926, -1.180756e-07, -1.6400797e-08, 0.99049073)
-bones/7/position = Vector3(0.002458499, 0.91481227, -0.034201585)
-bones/7/rotation = Quaternion(-0.15722074, -0.6995177, -0.46292, 0.52121186)
-bones/7/scale = Vector3(0.99999994, 0.99999994, 0.99999994)
-bones/8/position = Vector3(-0.0024585135, 0.91481227, -0.034201566)
-bones/8/rotation = Quaternion(-0.15722066, 0.6995177, 0.46291995, 0.5212118)
-bones/8/scale = Vector3(1, 1, 1)
-bones/9/position = Vector3(0.07514032, 0.85070574, -0.061462563)
-bones/9/rotation = Quaternion(0.98740727, 0.08412259, -0.114289396, 0.06991581)
-bones/9/scale = Vector3(1, 1, 1.0000001)
-bones/10/rotation = Quaternion(3.2596294e-08, -2.3609039e-07, 2.514573e-08, 1)
-bones/11/rotation = Quaternion(0.11551808, -3.4843893e-07, 4.1308656e-08, 0.9933054)
-bones/11/scale = Vector3(1.0000002, 1, 1.0000001)
-bones/12/rotation = Quaternion(7.357418e-08, -4.7520717e-07, -1.7695129e-08, 1)
-bones/13/rotation = Quaternion(-0.6996769, 0.045913797, 0.13710198, 0.6996766)
-bones/13/scale = Vector3(0.99999976, 0.9999919, 1.0000169)
-bones/14/rotation = Quaternion(-0.06854406, 0.9955786, -0.06406968, -0.004485049)
-bones/14/scale = Vector3(1.0000056, 0.9999998, 0.99998397)
-bones/15/position = Vector3(-0.07514033, 0.8507057, -0.061462566)
-bones/15/rotation = Quaternion(0.9874072, -0.08412278, 0.114289716, 0.06991603)
-bones/15/scale = Vector3(1, 1, 1.0000001)
-bones/16/rotation = Quaternion(-6.891787e-08, 9.872019e-08, 5.075708e-08, 1)
-bones/17/rotation = Quaternion(0.115518615, 1.4790977e-07, -5.665439e-08, 0.9933053)
-bones/17/scale = Vector3(1, 0.99999976, 1)
-bones/18/rotation = Quaternion(-1.8626283e-08, 3.6926966e-07, -2.421438e-08, 1)
-bones/18/scale = Vector3(1.0000002, 1.0000002, 1.0000079)
-bones/19/rotation = Quaternion(-0.6996768, -0.04591376, -0.13710181, 0.69967663)
-bones/19/scale = Vector3(0.9999997, 0.9999918, 1.0000165)
-bones/20/rotation = Quaternion(0.0685441, 0.9955786, -0.06406986, 0.004485283)
-bones/20/scale = Vector3(1.0000055, 0.99999976, 0.999984)
-bones/21/position = Vector3(0.16870818, 1.3192621, -0.017729597)
-bones/21/rotation = Quaternion(0.66236687, 0.39822465, 0.4922875, -0.40042526)
-bones/22/position = Vector3(0.33598953, 1.2522134, -0.024467135)
-bones/22/rotation = Quaternion(0.22839034, 0.19547985, -0.80330324, 0.5141297)
-bones/23/rotation = Quaternion(-5.699698e-07, -1.5087409e-07, 7.7951756e-07, 1)
-bones/24/rotation = Quaternion(0.03231262, -4.857279e-07, -4.4798966e-07, 0.9994778)
-bones/25/rotation = Quaternion(-7.7765435e-08, 6.705504e-08, 1.4249238e-07, 1)
-bones/26/rotation = Quaternion(0.066231064, 0.0043527563, -0.065433405, 0.995647)
-bones/27/rotation = Quaternion(0.6623668, -0.39822468, -0.4922875, -0.40042526)
-bones/28/position = Vector3(-0.33598956, 1.2522132, -0.024467139)
-bones/28/rotation = Quaternion(0.22839014, -0.19548006, 0.80330265, 0.5141307)
-bones/29/rotation = Quaternion(6.929041e-07, 1.3690442e-07, 9.3411666e-07, 1)
-bones/30/rotation = Quaternion(0.032311987, 4.0365552e-07, -4.4189676e-07, 0.99947786)
-bones/31/rotation = Quaternion(-3.9115573e-08, -4.6565813e-08, 1.6530924e-08, 1)
-bones/32/rotation = Quaternion(0.06623117, -0.004352822, 0.06543342, 0.995647)
-bones/33/position = Vector3(0.056704227, 1.305943, -0.040166155)
-bones/33/rotation = Quaternion(5.3385072e-08, 0.7071069, 0.70710665, 5.3385087e-08)
-bones/34/position = Vector3(-0.056704234, 1.305943, -0.040166248)
-bones/34/rotation = Quaternion(-5.338508e-08, 0.7071068, 0.7071068, -5.3385065e-08)
+[node name="Skeleton3D" parent="rig_001" parent_id_path=PackedInt32Array(1356586332) index="0" unique_id=259834921]
+bones/0/position = Vector3(-0.0055759116, 0.88316584, -0.028130995)
+bones/0/rotation = Quaternion(0.004789689, 0.082570255, -0.032586094, 0.9960409)
+bones/0/scale = Vector3(0.9999987, 0.9999989, 0.9999976)
+bones/1/rotation = Quaternion(0.0051921867, 0.00038544013, 0.021424131, 0.99975693)
+bones/1/scale = Vector3(0.9999998, 1.0000002, 0.9999998)
+bones/2/rotation = Quaternion(-0.056544952, 0.038953092, -0.03480552, 0.9970325)
+bones/2/scale = Vector3(1.0000015, 1.0000006, 1.000002)
+bones/3/rotation = Quaternion(-0.049287308, 0.103942916, 0.018302035, 0.99319273)
+bones/3/scale = Vector3(0.99999964, 1.0000006, 1.0000001)
+bones/4/rotation = Quaternion(0.6412311, -0.063199095, 0.048774466, 0.76318395)
+bones/5/rotation = Quaternion(-0.48633528, 0.0036294202, -0.0020208245, 0.8737625)
+bones/6/rotation = Quaternion(0.02154074, -0.03522774, 0.07081197, 0.9966347)
+bones/7/position = Vector3(-0.0023962145, 0.8684483, -0.018332204)
+bones/7/rotation = Quaternion(-0.2662689, -0.6930615, -0.3839734, 0.5489365)
+bones/7/scale = Vector3(0.99999756, 0.99999774, 0.99999964)
+bones/8/position = Vector3(-0.007235728, 0.8687636, -0.017521873)
+bones/8/rotation = Quaternion(-0.15435208, 0.78967756, 0.38660237, 0.450692)
+bones/8/scale = Vector3(0.9999982, 0.9999993, 0.9999978)
+bones/9/position = Vector3(0.062570475, 0.79561037, -0.043018486)
+bones/9/rotation = Quaternion(0.93513936, 0.166611, -0.21771914, 0.22439641)
+bones/9/scale = Vector3(1.0045956, 0.99087226, 1.0045956)
+bones/10/rotation = Quaternion(5.738196e-08, -0.07815004, -2.9513194e-08, 0.9969416)
+bones/11/rotation = Quaternion(0.25607464, -0.07800621, 0.0205791, 0.9632847)
+bones/11/scale = Vector3(0.9997647, 0.9971204, 1.0031958)
+bones/12/rotation = Quaternion(-5.473179e-09, 0.046339247, -4.523796e-08, 0.99892586)
+bones/13/rotation = Quaternion(-0.6545338, 0.09325887, 0.12500957, 0.73977095)
+bones/13/scale = Vector3(0.99581397, 0.9956141, 1.008641)
+bones/14/rotation = Quaternion(-0.06849764, 0.9955997, -0.06379195, -0.0044690026)
+bones/14/scale = Vector3(0.99990916, 1.0001935, 0.999887)
+bones/15/position = Vector3(-0.08534165, 0.8052472, -0.01825251)
+bones/15/rotation = Quaternion(0.98068947, -0.18264389, 0.06885832, 0.012168731)
+bones/15/scale = Vector3(1.00513, 0.98981893, 1.00513)
+bones/16/rotation = Quaternion(-3.807187e-09, 0.17573246, 1.6540541e-08, 0.98443806)
+bones/17/rotation = Quaternion(0.2646739, 0.17534634, -0.048604485, 0.94701594)
+bones/17/scale = Vector3(0.9997433, 0.99644256, 1.0039212)
+bones/18/rotation = Quaternion(-2.8529207e-08, 0.11055137, -1.3526589e-08, 0.99387044)
+bones/18/scale = Vector3(1.0000006, 1.0000002, 1.0000087)
+bones/19/rotation = Quaternion(-0.7400862, 0.06594951, -0.13058236, 0.65640795)
+bones/19/scale = Vector3(0.9962488, 0.99532413, 1.0085227)
+bones/20/rotation = Quaternion(0.06848682, 0.99559826, -0.06382623, 0.0044722855)
+bones/20/scale = Vector3(0.99997365, 1.0000637, 0.9999519)
+bones/21/position = Vector3(0.15557042, 1.2743108, -0.14055556)
+bones/21/rotation = Quaternion(0.924322, -0.016473264, 0.31783426, -0.21056782)
+bones/22/position = Vector3(0.18535426, 1.1061846, -0.19861147)
+bones/22/rotation = Quaternion(-0.04638876, 0.16863458, -0.9822205, 0.06821635)
+bones/23/rotation = Quaternion(-1.613503e-08, 0.009122946, -1.5252469e-07, 0.9999584)
+bones/24/rotation = Quaternion(0.14145432, 0.0091226855, 0.049682993, 0.9886552)
+bones/25/rotation = Quaternion(7.178659e-08, 0.020004388, 7.6616274e-08, 0.9997999)
+bones/26/rotation = Quaternion(0.2079156, 0.02431798, 0.0013124046, 0.97784364)
+bones/27/position = Vector3(-0.12256081, 1.2984784, -0.099975355)
+bones/27/rotation = Quaternion(0.804881, -0.029828697, -0.48440057, -0.34151572)
+bones/28/position = Vector3(-0.19623467, 1.1534615, -0.1778616)
+bones/28/rotation = Quaternion(0.15603131, -0.27380264, 0.9366302, 0.15300411)
+bones/29/rotation = Quaternion(-3.0100114e-08, -0.0798943, -1.0809985e-07, 0.99680334)
+bones/30/rotation = Quaternion(0.28970277, -0.079894036, -0.3898345, 0.8704702)
+bones/31/rotation = Quaternion(1.3683e-07, 0.0076165344, 1.7086604e-07, 0.99997103)
+bones/32/rotation = Quaternion(0.2566986, 0.0033396669, -0.10428131, 0.9608435)
+bones/33/position = Vector3(0.052714244, 1.2573398, -0.09707738)
+bones/33/rotation = Quaternion(0.18982254, 0.6818048, 0.69498324, -0.12691715)
+bones/34/position = Vector3(-0.048867878, 1.2666883, -0.047527894)
+bones/34/rotation = Quaternion(0.18982247, 0.6818047, 0.6949833, -0.12691724)
 
 [node name="HitboxAttachHead" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="16" unique_id=1471523219]
-transform = Transform3D(1, 1.4210855e-13, -1.1368684e-13, -7.81597e-14, 1, -3.5762787e-07, 1.563194e-13, 4.4703484e-07, 1.0000001, 7.1007142e-09, 1.460929, 0.010343457)
 bone_name = "DEF-spine.006"
 bone_idx = 6
 
@@ -160,7 +160,6 @@ zone_name = "head"
 base_damage = 3
 
 [node name="HitboxAttachLeftFoot" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="17" unique_id=158510859]
-transform = Transform3D(0.9999802, -0.0062800646, 0.00044784928, -0.00012237951, -0.090516075, -0.99591184, 0.0062948167, 0.9958673, -0.0905174, 0.20329638, 0.035294667, -0.05908582)
 bone_name = "DEF-foot.L"
 bone_idx = 13
 
@@ -178,7 +177,6 @@ zone_name = "left_leg"
 base_damage = 1
 
 [node name="HitboxAttachRightFoot" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="18" unique_id=1295094372]
-transform = Transform3D(0.99998075, 0.0062779337, -0.00044825906, 0.00012210198, -0.09051731, -0.9959116, -0.006296605, 0.9958746, -0.09051804, -0.2032968, 0.035294622, -0.05908584)
 bone_name = "DEF-foot.R"
 bone_idx = 19
 
@@ -196,7 +194,6 @@ zone_name = "right_leg"
 base_damage = 1
 
 [node name="HitboxAttachRightForeArm" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="19" unique_id=1031889170]
-transform = Transform3D(-0.36701632, -0.9026673, 0.22470167, 0.73671377, -0.429545, -0.52224874, 0.5679365, -0.026133014, 0.8226572, -0.5252254, 1.1663628, -0.035393596)
 bone_name = "DEF-forearm.R.001"
 bone_idx = 31
 
@@ -214,7 +211,6 @@ zone_name = "right_arm"
 base_damage = 1
 
 [node name="HitboxAttachRightHand" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="20" unique_id=1174242151]
-transform = Transform3D(-0.47705892, -0.80947876, 0.3422851, 0.6656032, -0.5870945, -0.46075192, 0.57392263, 0.0080201775, 0.8188701, -0.619871, 1.1213245, -0.0381337)
 bone_name = "DEF-hand.R"
 bone_idx = 32
 
@@ -249,7 +245,6 @@ transform = Transform3D(1, 3.7718564e-08, -2.9802322e-08, 1.1175871e-08, 1.00000
 [node name="GunSpawnPoint" type="Node3D" parent="rig_001/Skeleton3D/HitboxAttachRightHand" index="3" unique_id=1192858789]
 
 [node name="HitboxAttachRightUpperArm" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="21" unique_id=124618306]
-transform = Transform3D(0.19814032, -0.92179, -0.3332312, -0.13329284, -0.36215338, 0.9225385, -0.9710677, -0.1383747, -0.19462521, -0.16870818, 1.3192621, -0.017729595)
 bone_name = "DEF-shoulder.R"
 bone_idx = 27
 
@@ -267,7 +262,6 @@ zone_name = "right_arm"
 base_damage = 1
 
 [node name="HitboxAttachLeftForeArm" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="22" unique_id=1012028412]
-transform = Transform3D(-0.36701617, 0.90266734, -0.22470164, -0.7367136, -0.42954496, -0.5222489, -0.5679364, -0.026133137, 0.8226572, 0.5252254, 1.1663629, -0.035393525)
 bone_name = "DEF-forearm.L.001"
 bone_idx = 25
 
@@ -285,7 +279,6 @@ zone_name = "left_arm"
 base_damage = 1
 
 [node name="HitboxAttachLeftHand" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="23" unique_id=2038648462]
-transform = Transform3D(-0.47705874, 0.80947876, -0.34228477, -0.66560304, -0.5870942, -0.46075207, -0.5739224, 0.008019924, 0.8188701, 0.61987084, 1.1213247, -0.038133543)
 bone_name = "DEF-hand.L"
 bone_idx = 26
 
@@ -315,7 +308,6 @@ shape = SubResource("CapsuleShape3D_mpebe")
 debug_color = Color(0.9490196, 0.16862746, 0.15686275, 0.41960785)
 
 [node name="HitboxAttachLeftUpperArm" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="24" unique_id=2085671135]
-transform = Transform3D(0.19814035, 0.92179006, 0.33323133, 0.13329293, -0.36215347, 0.9225387, 0.971068, -0.13837478, -0.19462536, 0.16870818, 1.3192621, -0.017729597)
 bone_name = "DEF-shoulder.L"
 bone_idx = 21
 
@@ -333,7 +325,6 @@ zone_name = "left_arm"
 base_damage = 1
 
 [node name="HitboxAttachLeftThigh" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="25" unique_id=1952756321]
-transform = Transform3D(0.95972264, 0.18210773, -0.21393786, 0.15014514, -0.9760703, -0.15729941, -0.23746385, 0.11884208, -0.9640994, 0.11170103, 0.6547457, -0.037603322)
 bone_name = "DEF-thigh.L.001"
 bone_idx = 10
 
@@ -351,7 +342,6 @@ zone_name = "left_leg"
 base_damage = 2
 
 [node name="HitboxAttachLeftShin" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="26" unique_id=1686875359]
-transform = Transform3D(0.95972246, 0.12815085, -0.25002152, 0.15014517, -0.9861186, 0.07089648, -0.2374655, -0.10558045, -0.9656414, 0.17577906, 0.2470402, -0.036414936)
 bone_name = "DEF-shin.L.001"
 bone_idx = 12
 
@@ -369,7 +359,6 @@ zone_name = "left_leg"
 base_damage = 1
 
 [node name="HitboxAttachRightShin" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="27" unique_id=1777576202]
-transform = Transform3D(0.9597225, -0.12815118, 0.25002342, -0.15014553, -0.986119, 0.07089735, 0.23746534, -0.105580784, -0.96564907, -0.17577937, 0.24704017, -0.036414877)
 bone_name = "DEF-shin.R.001"
 bone_idx = 18
 
@@ -387,7 +376,6 @@ zone_name = "right_leg"
 base_damage = 1
 
 [node name="HitboxAttachRightThigh" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="28" unique_id=747430121]
-transform = Transform3D(0.9597225, -0.18210842, 0.21393813, -0.1501456, -0.9760705, -0.15730013, 0.23746428, 0.1188426, -0.96409947, -0.11170113, 0.6547457, -0.03760325)
 bone_name = "DEF-thigh.R.001"
 bone_idx = 16
 
@@ -405,7 +393,6 @@ zone_name = "right_leg"
 base_damage = 2
 
 [node name="HitboxAttachWaist" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="29" unique_id=889463265]
-transform = Transform3D(1, 3.463896e-14, 2.3841851e-07, 4.368986e-08, 0.9830663, -0.1832487, -2.3438132e-07, 0.18324868, 0.98306644, -2.1085486e-10, 1.04138, -0.016527358)
 bone_name = "DEF-spine.001"
 bone_idx = 1
 
@@ -422,7 +409,6 @@ script = ExtResource("2_bnhrn")
 base_damage = 2
 
 [node name="HitboxAttachChest" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="30" unique_id=1545642197]
-transform = Transform3D(1, 7.5051076e-14, 2.3841856e-07, -4.7906784e-08, 0.97960424, 0.20093551, -2.3355582e-07, -0.20093551, 0.9796044, 7.1006823e-09, 1.270964, -0.004926698)
 bone_name = "DEF-spine.003"
 bone_idx = 3
 
@@ -439,7 +425,6 @@ script = ExtResource("2_bnhrn")
 base_damage = 2
 
 [node name="HitboxAttachPelvis" type="BoneAttachment3D" parent="rig_001/Skeleton3D" index="31" unique_id=1616859410]
-transform = Transform3D(1, 4.0856207e-14, 2.3841854e-07, 5.209167e-08, 0.9758395, -0.21848851, -2.3265825e-07, 0.21848851, 0.9758395, -2.1085714e-10, 0.9311731, -0.041202478)
 bone_name = "DEF-spine"
 bone_idx = 0
 
@@ -455,6 +440,6 @@ shape = SubResource("BoxShape3D_bnhrn")
 script = ExtResource("2_bnhrn")
 base_damage = 2
 
-[node name="AnimationPlayer" parent="." index="162" unique_id=1350784634]
+[node name="AnimationPlayer" parent="." index="162" unique_id=1640096557]
 "libraries/Left Foot" = SubResource("AnimationLibrary_dhc5f")
 "libraries/Right Foot" = SubResource("AnimationLibrary_qof7f")

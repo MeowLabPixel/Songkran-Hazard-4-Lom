@@ -1,10 +1,10 @@
 [gd_scene format=3 uid="uid://b2drvujy2w0xe"]
 
-[ext_resource type="Script" path="res://scripts/ui/defeated_screen.gd" id="1_script"]
-[ext_resource type="Texture2D" uid="uid://cb5c03e4f5111" path="res://scenes/Defeated scene.png" id="2_texture"]
+[ext_resource type="Script" uid="uid://dvt4nxdv4cod6" path="res://scripts/ui/defeated_screen.gd" id="1_script"]
+[ext_resource type="Texture2D" uid="uid://gmk7u6wrsxa" path="res://scenes/Defeated scene.png" id="2_texture"]
 [ext_resource type="FontFile" uid="uid://c4mm3of2mc8o5" path="res://addons/phantom_camera/fonts/Nunito-Black.ttf" id="3_font"]
 
-[node name="DefeatedScene" type="Control"]
+[node name="DefeatedScene" type="Control" unique_id=2125577082]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -13,7 +13,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="ColorRect" parent="." unique_id=1037314474]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -22,7 +22,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.02, 0.02, 0.03, 1)
 
-[node name="TextureRect" type="TextureRect" parent="."]
+[node name="TextureRect" type="TextureRect" parent="." unique_id=1218684651]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -33,7 +33,7 @@ texture = ExtResource("2_texture")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ButtonsContainer" type="VBoxContainer" parent="."]
+[node name="ButtonsContainer" type="VBoxContainer" parent="." unique_id=1371994246]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -49,13 +49,13 @@ grow_vertical = 2
 theme_override_constants/separation = 15
 alignment = 1
 
-[node name="RestartButton" type="Button" parent="ButtonsContainer"]
+[node name="RestartButton" type="Button" parent="ButtonsContainer" unique_id=1152742258]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 24
 text = "Restart"
 
-[node name="ExitButton" type="Button" parent="ButtonsContainer"]
+[node name="ExitButton" type="Button" parent="ButtonsContainer" unique_id=2117624244]
 layout_mode = 2
 theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 24

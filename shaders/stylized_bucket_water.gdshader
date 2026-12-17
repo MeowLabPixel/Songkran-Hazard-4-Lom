@@ -108,13 +108,13 @@ group_uniforms screen_space_reflections;
 
 uniform float ssr_mix_strength : hint_range(0.0, 1.0, 0.01) = 0.65;
 
-uniform float ssr_travel : hint_range(0.0, 300.0, 0.5) = 100.0;
+uniform float ssr_travel : hint_range(0.0, 300.0, 0.05) = 100.0;
 
-uniform float ssr_resolution_near : hint_range(0.1, 10.0, 0.1) = 1.0;
+uniform float ssr_resolution_near : hint_range(0.005, 10.0, 0.005) = 1.0;
 
-uniform float ssr_resolution_far : hint_range(2.0, 20.0, 0.1) = 5.0;
+uniform float ssr_resolution_far : hint_range(0.01, 20.0, 0.01) = 5.0;
 
-uniform float ssr_tolerance : hint_range(0.0, 2.0, 0.01) = 1.0;
+uniform float ssr_tolerance : hint_range(0.0, 5.0, 0.05) = 1.0;
 
 #endif
 
@@ -594,9 +594,11 @@ void fragment() {
 
 	#ifdef SSR
 
-	vec3 view_normal_map = mat3(VIEW_MATRIX) * (vec3(NORMAL_MAP.x, 0.0, NORMAL_MAP.y) * 2.0 - 1.0);
+	vec3 tangent_perturb = vec3(NORMAL_MAP.x * 2.0 - 1.0, 0.0, NORMAL_MAP.y * 2.0 - 1.0);
 
-	vec3 combined_normal = normalize(view_normal_map * (NORMAL_MAP_DEPTH * 0.15) + NORMAL);
+	vec3 view_normal_map = mat3(VIEW_MATRIX) * tangent_perturb;
+
+	vec3 combined_normal = normalize(view_normal_map * (NORMAL_MAP_DEPTH * 0.12) + NORMAL);
 
 	vec3 reflacted_path = reflect(-VIEW, combined_normal);
 
@@ -614,35 +616,55 @@ void fragment() {
 
 	float alpha_hit = 0.0;
 
-	for(float i = 0.01; i < ssr_travel; i++) {
+	float traveled = 0.0;
 
-		current_stepD = mix(ssr_resolution_near, ssr_resolution_far,float(i) / float(ssr_travel));
+	const int SSR_MAX_STEPS = 14;
+
+	for (int step_idx = 0; step_idx < SSR_MAX_STEPS; step_idx++) {
+
+		float travel_ratio = clamp(traveled / max(ssr_travel, 0.001), 0.0, 1.0);
+
+		current_stepD = max(mix(ssr_resolution_near, ssr_resolution_far, travel_ratio), 0.002);
 
 		current_view_pos += reflacted_path * current_stepD;
 
+		traveled += current_stepD;
+
+		if (traveled > ssr_travel) { break; }
+
 		current_screen_pos = get_uv_from_view_position(current_view_pos, PROJECTION_MATRIX);
 
-		if (!in_bounds(current_screen_pos)) {break;}
+		if (!in_bounds(current_screen_pos)) { break; }
 
-		current_depth = get_view_position_from_uv(current_screen_pos, texture(depth_texture, current_screen_pos).x, INV_PROJECTION_MATRIX).z - current_view_pos.z;
+		float sampled_depth_raw = texture(depth_texture, current_screen_pos).x;
+
+		// Skip empty/far-plane pixels in reverse-Z depth buffer
+
+		if (sampled_depth_raw <= 0.00001) { continue; }
+
+		current_depth = get_view_position_from_uv(current_screen_pos, sampled_depth_raw, INV_PROJECTION_MATRIX).z - current_view_pos.z;
 
 
 
-		if (current_depth > -0.0001 && current_depth <= ssr_tolerance * current_stepD) {
+		float max_thickness = max(ssr_tolerance * current_stepD, ssr_tolerance * 0.12);
 
-			sampled_color = textureLod(screen_texture, current_screen_pos, 0.5).rgb;
+		if (current_depth > 0.002 && current_depth <= max_thickness) {
+
+			vec4 sampled_rgba = textureLod(screen_texture, current_screen_pos, 0.25);
+
+			sampled_color = sampled_rgba.rgb;
 
 			vec2 ruv = 1.0 - abs(current_screen_pos * 2.0 - 1.0);
 
 			ruv = pow(ruv, vec2(0.5));
 
-			alpha_hit = clamp(min(ruv.x, ruv.y), 0.0, 1.0);
+			float dist_fade = 1.0 - smoothstep(0.75, 1.0, traveled / max(ssr_travel, 0.001));
+
+			alpha_hit = clamp(min(ruv.x, ruv.y), 0.0, 1.0) * smoothstep(0.1, 0.9, sampled_rgba.a) * dist_fade;
 
 			break;
 
 		}
-
-		i += current_stepD;
 
 	}
 
@@ -679,5 +701,9 @@ void fragment() {
 	ROUGHNESS = roughness;
 
 	SPECULAR = specular;
+
+	CLEARCOAT = 0.85;
+
+	CLEARCOAT_ROUGHNESS = 0.05;
 
 }

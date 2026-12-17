@@ -245,18 +245,10 @@ func _update_perf_overlay(delta: float) -> void:
 		var draw_calls = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 		_perf_label.text = "FPS: %d\nDraw Calls: %d" % [fps, draw_calls]
 
-func _setup_pause_menu() -> void:
-	if pause_menu and is_instance_valid(pause_menu):
-		return
-	pause_menu = PauseMenu.new()
-	pause_menu.name = "PauseMenu"
-	add_child(pause_menu)
-
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_settings()
 	_setup_perf_overlay()
-	_setup_pause_menu()
 	# Reset state when autoload loads
 	reset_game()
 

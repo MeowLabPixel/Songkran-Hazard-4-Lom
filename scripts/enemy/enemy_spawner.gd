@@ -277,7 +277,7 @@ func _on_merchant_shop_exited() -> void:
 
 	if trigger_type == TriggerType.AFTER_SHOP_EXIT:
 		if shop_exit_delay > 0.0:
-			tree.create_timer(shop_exit_delay).timeout.connect(func():
+			tree.create_timer(shop_exit_delay, false).timeout.connect(func():
 				if not is_inside_tree():
 					return
 				if not _is_active and _enemies_spawned_so_far < total_enemies_to_spawn:

@@ -41,6 +41,7 @@ extends CanvasLayer
 @export var reload_qte: ReloadQteHud
 @export var takedown_prompt_label: Label
 @export var interaction_point_hud: InteractionPointHUD
+@export var pause_menu: PauseMenu
 
 @export_group("Editor Previews")
 @export var preview_reload_qte: bool = false:
@@ -84,6 +85,15 @@ extends CanvasLayer
 		if interaction_point_hud:
 			interaction_point_hud.visible = v
 			interaction_point_hud.editor_preview_enabled = v
+@export var preview_pause_menu: bool = false:
+	set(v):
+		preview_pause_menu = v
+		if not is_inside_tree() or not is_node_ready():
+			return
+		if not pause_menu:
+			pause_menu = get_node_or_null("PauseMenu") as PauseMenu
+		if pause_menu:
+			pause_menu.visible = v
 
 # ═══════════════════════════════════════════════════════════════════════════
 #                         CAMERA SETTINGS
@@ -406,6 +416,31 @@ func _ready() -> void:
 		else:
 			interaction_point_hud.editor_preview_enabled = false
 			interaction_point_hud.visible = true
+
+	if not Engine.is_editor_hint():
+		_setup_pause_menu()
+
+
+func _setup_pause_menu() -> void:
+	if pause_menu and is_instance_valid(pause_menu):
+		return
+	var existing_child := get_node_or_null("PauseMenu") as PauseMenu
+	if existing_child:
+		pause_menu = existing_child
+		return
+	var tree := get_tree()
+	if tree:
+		var existing_group := tree.get_first_node_in_group("pause_menu") as PauseMenu
+		if existing_group and is_instance_valid(existing_group):
+			pause_menu = existing_group
+			return
+	var pause_scene := load("res://scenes/ui/pause_menu.tscn") as PackedScene
+	if pause_scene:
+		pause_menu = pause_scene.instantiate() as PauseMenu
+	if not pause_menu:
+		pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
 
 
 func _process(delta: float) -> void:

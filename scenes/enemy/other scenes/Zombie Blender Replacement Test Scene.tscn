@@ -71,44 +71,44 @@ transform = Transform3D(-0.029666286, 0.6557703, -0.7543774, 0, 0.7547096, 0.656
 
 [node name="Melee Zombie Male" parent="." unique_id=875219754 instance=ExtResource("2_8lpu8")]
 
-[node name="Head" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="4" unique_id=627457514]
+[node name="Head" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="4" unique_id=1967300459]
 mesh = SubResource("ArrayMesh_pfpy8")
 surface_material_override/0 = SubResource("StandardMaterial3D_oyj1k")
 
-[node name="Left_Foot" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="7" unique_id=296999057]
+[node name="Left_Foot" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="7" unique_id=1071809581]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Left_Hand" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="8" unique_id=1314169336]
+[node name="Left_Hand" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="8" unique_id=1268523957]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Lower_Left_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="10" unique_id=1438351799]
+[node name="Lower_Left_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="10" unique_id=1048565700]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Lower_Left_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="11" unique_id=390342201]
+[node name="Lower_Left_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="11" unique_id=593875038]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Lower_Right_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="12" unique_id=148521261]
+[node name="Lower_Right_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="12" unique_id=292350475]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Lower_Right_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="13" unique_id=596068604]
+[node name="Lower_Right_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="13" unique_id=693496063]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Right_Foot" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="20" unique_id=866942704]
+[node name="Right_Foot" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="20" unique_id=405170302]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Right_Hand" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="21" unique_id=209250461]
+[node name="Right_Hand" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="21" unique_id=2019808257]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Upper_Left_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="23" unique_id=749047067]
+[node name="Upper_Left_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="23" unique_id=1611555738]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Upper_Left_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="24" unique_id=1834169270]
+[node name="Upper_Left_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="24" unique_id=1980870748]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Upper_Right_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="25" unique_id=1512436875]
+[node name="Upper_Right_Arm" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="25" unique_id=1628924158]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
-[node name="Upper_Right_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 902243825) index="26" unique_id=1664476903]
+[node name="Upper_Right_Leg" parent="Melee Zombie Male/rig/Skeleton3D" parent_id_path=PackedInt32Array(875219754, 1468074952) index="26" unique_id=1002041411]
 surface_material_override/0 = SubResource("StandardMaterial3D_07w3o")
 
 [node name="Female Zombie" parent="." unique_id=581602823 instance=ExtResource("7_q40nl")]
