@@ -44,6 +44,9 @@ func switch_gun(index: int) -> void:
 	if not unlocked_guns[index]:
 		return
 
+	if current_gun != null and index == current_gun_index and current_gun == guns[index]:
+		return
+
 	current_gun_index = index
 	current_gun = guns[index]
 

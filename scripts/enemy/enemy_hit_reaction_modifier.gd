@@ -275,7 +275,7 @@ func _on_enemy_hit(hit_data: Dictionary) -> void:
 	])
 	
 	# Check if this hit is fatal to a foot/shin zone, and trigger the flip-flop slide for defeat
-	if _slid_flipflop == "" and enemy:
+	if _slid_flipflop == "" and enemy and not (enemy is Merchant):
 		var hp = enemy.current_hp if "current_hp" in enemy else 1.0
 		var is_def = enemy.is_defeated if "is_defeated" in enemy else false
 		var dmg = float(hit_data.get("damage", 1.0))

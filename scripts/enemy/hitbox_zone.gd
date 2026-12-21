@@ -25,6 +25,11 @@ var _area: Area3D = null
 var _attachment_lookup_attempted: bool = false
 var _sync_interval: int = 1
 var _sync_tick_counter: int = 0
+var _orig_monitoring_captured: bool = false
+var _orig_monitoring: bool = false
+var _orig_collision_layer: int = 0
+var _collision_shapes: Array[CollisionShape3D] = []
+var _is_lod_active: bool = true
 var _last_synced_origin: Vector3 = Vector3(INF, INF, INF)
 var _last_synced_z: Vector3 = Vector3.ZERO
 var _last_synced_y: Vector3 = Vector3.ZERO
@@ -180,6 +185,38 @@ func set_lod_sync(enabled: bool, interval: int = 1) -> void:
 		if is_physics_processing():
 			sync_now()
 		set_physics_process(false)
+
+func set_active_for_lod(active: bool, interval: int = 1) -> void:
+	var area := _area if is_instance_valid(_area) else (get_parent() as Area3D)
+	if area and not _orig_monitoring_captured:
+		_orig_monitoring = area.monitoring
+		_orig_collision_layer = area.collision_layer
+		_collision_shapes.clear()
+		for child in area.get_children():
+			if child is CollisionShape3D:
+				_collision_shapes.append(child as CollisionShape3D)
+		_orig_monitoring_captured = true
+	if _is_lod_active == active and (not active or _sync_interval == maxi(interval, 1)):
+		return
+	_is_lod_active = active
+	if active:
+		if area:
+			area.collision_layer = _orig_collision_layer
+			area.monitorable = true
+			area.monitoring = _orig_monitoring
+		for shape in _collision_shapes:
+			if is_instance_valid(shape):
+				shape.disabled = false
+		set_lod_sync(true, interval)
+	else:
+		set_physics_process(false)
+		for shape in _collision_shapes:
+			if is_instance_valid(shape):
+				shape.disabled = true
+		if area:
+			area.collision_layer = 0
+			area.monitorable = false
+			area.monitoring = false
 
 func sync_now() -> void:
 	_last_synced_origin = Vector3(INF, INF, INF)

@@ -26,7 +26,7 @@ func _enter() -> void:
 		else:
 			pb.travel("Idle")
 	
-	set_gun_anim()
+	set_gun_anim(true)
 
 func _update(_delta:float) -> void:
 	if owner.HP <= 0 or ("pending_die_after_hit" in owner and owner.pending_die_after_hit):
@@ -91,13 +91,13 @@ func _state_input(_event: InputEvent) -> void:
 func switch_gun(num:int):
 	if owner.gun_controller:
 		owner.gun_controller.switch_gun(num)
-		set_gun_anim()
+		set_gun_anim(false)
 		#one shot anim
 	
-func set_gun_anim():
-	if owner.has_method("sync_gun_animation_state"):
-		owner.sync_gun_animation_state()
+func set_gun_anim(instant: bool = false):
 	if not owner.gun_controller or not owner.gun_controller.current_gun:
+		if owner.has_method("sync_gun_animation_state"):
+			owner.sync_gun_animation_state()
 		return
 	var gun_name = owner.gun_controller.current_gun.get_gun_name()
 	if gun_name == "Water pistol":
@@ -106,19 +106,30 @@ func set_gun_anim():
 		owner.anim.set("parameters/Main/Idle/conditions/rifle", false)
 		var pb = owner.anim.get("parameters/Main/Idle/playback")
 		if pb and pb.get_current_node() != "Pis":
-			pb.travel("Pis")
+			if instant:
+				pb.start("Pis", true)
+			else:
+				pb.travel("Pis")
 	elif gun_name == "Water shotgun":
 		owner.anim.set("parameters/Main/Idle/conditions/pis", false)
 		owner.anim.set("parameters/Main/Idle/conditions/shot", true)
 		owner.anim.set("parameters/Main/Idle/conditions/rifle", false)
 		var pb = owner.anim.get("parameters/Main/Idle/playback")
 		if pb and pb.get_current_node() != "Shotgun":
-			pb.travel("Shotgun")
+			if instant:
+				pb.start("Shotgun", true)
+			else:
+				pb.travel("Shotgun")
 	elif gun_name == "Water sniper":
 		owner.anim.set("parameters/Main/Idle/conditions/pis", false)
 		owner.anim.set("parameters/Main/Idle/conditions/shot", false)
 		owner.anim.set("parameters/Main/Idle/conditions/rifle", true)
 		var pb = owner.anim.get("parameters/Main/Idle/playback")
 		if pb and pb.get_current_node() != "Rifle":
-			pb.travel("Rifle")
+			if instant:
+				pb.start("Rifle", true)
+			else:
+				pb.travel("Rifle")
+	if owner.has_method("sync_gun_animation_state"):
+		owner.sync_gun_animation_state()
 	print(owner.anim.get("parameters/Main/Idle/playback").get_current_node())

@@ -920,6 +920,15 @@ func _check_weakpoint_aim() -> bool:
 	var result: Dictionary = space_state.intersect_ray(query)
 	if result and result.has("collider") and is_instance_valid(result.collider):
 		var col: Node = result.collider
+		if col.has_meta("coarse_aim_proxy_owner"):
+			var proxy_owner = col.get_meta("coarse_aim_proxy_owner")
+			if is_instance_valid(proxy_owner):
+				if proxy_owner.has_method("request_full_hitboxes"):
+					proxy_owner.request_full_hitboxes()
+				if proxy_owner is Node3D:
+					var local_y: float = (proxy_owner as Node3D).to_local(result.position).y
+					if local_y > 1.35 or local_y < 0.85:
+						return true
 		# Search up and down the collider node tree for HitboxZone
 		var curr: Node = col
 		while curr and curr != get_tree().root:

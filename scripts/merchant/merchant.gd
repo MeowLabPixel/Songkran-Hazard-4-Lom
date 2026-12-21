@@ -71,6 +71,11 @@ var nearby_player: CharacterBody3D = null
 var is_player_in_range: bool = false
 var _prompt_ui: CanvasLayer = null
 var _prompt_label: Label = null
+var _head_bone_idx: int = -1
+var _cached_player: Node3D = null
+var _cached_follower: Node3D = null
+var _target_select_timer: float = 0.0
+var _vis_notifier: VisibleOnScreenNotifier3D = null
 
 # Runtime Tracking State
 var current_glance_pos: Vector3 = Vector3.ZERO
@@ -85,12 +90,21 @@ var _shop_exit_triggered: bool = false
 
 func _ready() -> void:
 	add_to_group("merchant")
+	_setup_visibility_notifier()
 	_setup_head_lookat_ik()
 	_setup_hit_reaction_modifier()
 	_setup_fabric_hitboxes()
 	_setup_shop_trigger()
 	_setup_shop_bucket()
 	_setup_animation_tree()
+
+func _setup_visibility_notifier() -> void:
+	_vis_notifier = get_node_or_null("MerchantVisibilityNotifier") as VisibleOnScreenNotifier3D
+	if not _vis_notifier:
+		_vis_notifier = VisibleOnScreenNotifier3D.new()
+		_vis_notifier.name = "MerchantVisibilityNotifier"
+		_vis_notifier.aabb = AABB(Vector3(-1.5, 0.0, -1.5), Vector3(3.0, 2.5, 3.0))
+		add_child(_vis_notifier)
 
 func _setup_animation_tree() -> void:
 	animation_tree = get_node_or_null(animation_tree_path) as AnimationTree
@@ -143,6 +157,7 @@ func _setup_head_lookat_ik() -> void:
 
 	# 2. LookAtModifier3D on Primary Deform Bone (DEF-spine.006)
 	var b_idx = skeleton.find_bone(head_bone_name)
+	_head_bone_idx = b_idx
 	if b_idx != -1:
 		head_lookat = skeleton.get_node_or_null("HeadLookAt") as LookAtModifier3D
 		if not head_lookat:
@@ -182,12 +197,31 @@ func _update_head_tracking(delta: float) -> void:
 	if not skeleton or not aim_target_marker:
 		return
 
+	# Skip head tracking entirely when off-screen and not interacting
+	if not is_in_interaction and _vis_notifier and is_instance_valid(_vis_notifier) and not _vis_notifier.is_on_screen():
+		if head_lookat and current_influence > 0.0:
+			current_influence = 0.0
+			head_lookat.influence = 0.0
+		return
+
+	# Distance early-out when player is far away and no target is active
+	if not is_in_interaction and not is_instance_valid(active_target):
+		var p_quick := _find_player()
+		var wake_dist := maxf(exit_distance, look_distance) + 8.0
+		if p_quick and global_position.distance_squared_to(p_quick.global_position) > wake_dist * wake_dist:
+			if head_lookat and current_influence > 0.0:
+				current_influence = 0.0
+				head_lookat.influence = 0.0
+			return
+
 	var m_head_pos = _get_merchant_head_pos()
 	var fwd_dir = _get_forward_dir()
 	var default_forward = m_head_pos + fwd_dir * 10.0
 
-	var best_target = _select_best_target()
-	active_target = best_target
+	_target_select_timer -= delta
+	if _target_select_timer <= 0.0 or not is_instance_valid(active_target):
+		_target_select_timer = 0.20
+		active_target = _select_best_target()
 
 	if is_instance_valid(active_target):
 		var target_pos = _get_target_head_pos(active_target)
@@ -235,62 +269,85 @@ func _select_best_target() -> Node3D:
 	var fwd = _get_forward_dir()
 	# Generous forward FOV check: allows full forward and wide side view (up to ~100 degrees)
 	var min_front_dot: float = -0.2
+	var exit_dist_sq := exit_distance * exit_distance
+	var cust_dist_sq := customer_priority_distance * customer_priority_distance
+	var threat_dist_sq := threat_priority_distance * threat_priority_distance
+	var look_dist_sq := look_distance * look_distance
 
 	# 1. Hysteresis Retention: Keep looking at existing active target if still valid & in range
 	if is_instance_valid(active_target) and not active_target.is_queued_for_deletion():
 		if _is_target_active(active_target):
 			var cur_pos = _get_target_head_pos(active_target)
-			var cur_dist = m_head.distance_to(cur_pos)
-			var cur_dir = (cur_pos - m_head).normalized()
-			if cur_dist <= exit_distance and fwd.dot(cur_dir) >= min_front_dot:
-				# If active target is player and within customer proximity, firmly retain gaze
-				if _is_player(active_target) and cur_dist <= customer_priority_distance:
-					return active_target
+			var cur_dist_sq = m_head.distance_squared_to(cur_pos)
+			if cur_dist_sq <= exit_dist_sq:
+				var cur_dir = (cur_pos - m_head).normalized()
+				if fwd.dot(cur_dir) >= min_front_dot:
+					if _is_player(active_target) and cur_dist_sq <= cust_dist_sq:
+						return active_target
 
 	# 2. Customer Priority: If Player is near the counter/stall (< customer_priority_distance)
 	var player = _find_player()
-	if player and _is_target_active(player):
-		var p_pos = _get_target_head_pos(player)
-		var p_dist = m_head.distance_to(p_pos)
-		var p_dir = (p_pos - m_head).normalized()
-		if p_dist <= customer_priority_distance and fwd.dot(p_dir) >= min_front_dot:
-			return player
+	var player_active := player != null and _is_target_active(player)
+	var player_pos := Vector3.ZERO
+	var player_dist_sq := INF
+	if player_active:
+		player_pos = _get_target_head_pos(player)
+		player_dist_sq = m_head.distance_squared_to(player_pos)
+		if player_dist_sq <= cust_dist_sq:
+			var p_dir = (player_pos - m_head).normalized()
+			if fwd.dot(p_dir) >= min_front_dot:
+				return player
 
-	# 3. Danger Priority: If a Zombie gets very close (< threat_priority_distance)
-	var zombies = _get_active_zombies()
+	# 3 & 4. Single pass over zombies: check Danger Priority (< threat_priority_distance) & Closest Fallback (< look_distance)
 	var closest_threat: Node3D = null
-	var min_threat_dist: float = threat_priority_distance
+	var min_threat_dist_sq: float = threat_dist_sq
+	var best_candidate: Node3D = null
+	var best_dist_sq: float = look_dist_sq
+
+	if player_active and player_dist_sq <= best_dist_sq:
+		if fwd.dot((player_pos - m_head).normalized()) >= min_front_dot:
+			best_dist_sq = player_dist_sq
+			best_candidate = player
+
+	var follower: Node3D = _find_follower()
+	if follower and _is_target_active(follower):
+		var f_approx: Vector3 = follower.global_position + Vector3(0.0, 1.4, 0.0)
+		if m_head.distance_squared_to(f_approx) <= best_dist_sq + 2.0:
+			var f_pos: Vector3 = _get_target_head_pos(follower)
+			var f_dist_sq: float = m_head.distance_squared_to(f_pos)
+			if f_dist_sq <= best_dist_sq and fwd.dot((f_pos - m_head).normalized()) >= min_front_dot:
+				best_dist_sq = f_dist_sq
+				best_candidate = follower
+
+	var max_check_sq := maxf(threat_dist_sq, best_dist_sq) + 4.0
+	var zombies = get_tree().get_nodes_in_group("enemies")
+	if zombies.is_empty():
+		zombies = get_tree().get_nodes_in_group("enemy")
 	for z in zombies:
-		var z_pos = _get_target_head_pos(z)
-		var z_dist = m_head.distance_to(z_pos)
+		if not is_instance_valid(z) or z.is_queued_for_deletion() or not (z is Node3D):
+			continue
+		var z_node := z as Node3D
+		var approx_sq := m_head.distance_squared_to(z_node.global_position + Vector3(0.0, 1.5, 0.0))
+		if approx_sq > max_check_sq:
+			continue
+		if not _is_target_active(z_node):
+			continue
+		var z_pos = _get_target_head_pos(z_node)
+		var z_dist_sq = m_head.distance_squared_to(z_pos)
+		if z_dist_sq > min_threat_dist_sq and z_dist_sq > best_dist_sq:
+			continue
 		var z_dir = (z_pos - m_head).normalized()
-		if z_dist <= min_threat_dist and fwd.dot(z_dir) >= min_front_dot:
-			min_threat_dist = z_dist
-			closest_threat = z
+		if fwd.dot(z_dir) < min_front_dot:
+			continue
+		if z_dist_sq <= min_threat_dist_sq:
+			min_threat_dist_sq = z_dist_sq
+			closest_threat = z_node
+		if z_dist_sq <= best_dist_sq:
+			best_dist_sq = z_dist_sq
+			best_candidate = z_node
+
 	if closest_threat:
 		return closest_threat
-
-	# 4. Proximity Fallback: Closest valid entity among Player, Follower, and Zombies within look_distance
-	var candidates: Array[Node3D] = []
-	if player and _is_target_active(player):
-		candidates.append(player)
-	var follower = _find_follower()
-	if follower and _is_target_active(follower):
-		candidates.append(follower)
-	candidates.append_array(zombies)
-
-	var best_candidate: Node3D = null
-	var best_dist: float = look_distance
-	for c in candidates:
-		if not is_instance_valid(c):
-			continue
-		var c_pos = _get_target_head_pos(c)
-		var c_dist = m_head.distance_to(c_pos)
-		var c_dir = (c_pos - m_head).normalized()
-		if c_dist <= best_dist and fwd.dot(c_dir) >= min_front_dot:
-			best_dist = c_dist
-			best_candidate = c
-
 	return best_candidate
 
 # ─── Target Query Helpers ───────────────────────────────────────────────────
@@ -299,26 +356,35 @@ func _get_forward_dir() -> Vector3:
 	return (global_transform.basis * model_facing_direction).normalized()
 
 func _find_player() -> Node3D:
+	if is_instance_valid(_cached_player) and not _cached_player.is_queued_for_deletion():
+		return _cached_player
 	var players = get_tree().get_nodes_in_group("player")
 	if players.size() > 0:
 		var p = players[0]
 		if is_instance_valid(p) and not p.is_queued_for_deletion():
-			return p as Node3D
+			_cached_player = p as Node3D
+			return _cached_player
 	var p_node = get_tree().root.find_child("Player", true, false)
 	if not p_node:
 		p_node = get_tree().root.find_child("player", true, false)
 	if p_node and is_instance_valid(p_node) and not p_node.is_queued_for_deletion():
-		return p_node as Node3D
+		_cached_player = p_node as Node3D
+		return _cached_player
+	_cached_player = null
 	return null
 
 func _find_follower() -> Node3D:
+	if is_instance_valid(_cached_follower) and not _cached_follower.is_queued_for_deletion():
+		return _cached_follower
 	var followers = get_tree().get_nodes_in_group("anchalee")
 	if followers.is_empty():
 		followers = get_tree().get_nodes_in_group("Anchalee")
 	if followers.size() > 0:
 		var f = followers[0]
 		if is_instance_valid(f) and not f.is_queued_for_deletion():
-			return f as Node3D
+			_cached_follower = f as Node3D
+			return _cached_follower
+	_cached_follower = null
 	return null
 
 func _get_active_zombies() -> Array[Node3D]:
@@ -365,9 +431,10 @@ func _is_player(node: Node3D) -> bool:
 
 func _get_merchant_head_pos() -> Vector3:
 	if skeleton:
-		var head_idx = skeleton.find_bone(head_bone_name)
-		if head_idx != -1:
-			return skeleton.to_global(skeleton.get_bone_global_pose(head_idx).origin)
+		if _head_bone_idx == -1:
+			_head_bone_idx = skeleton.find_bone(head_bone_name)
+		if _head_bone_idx != -1:
+			return skeleton.to_global(skeleton.get_bone_global_pose(_head_bone_idx).origin)
 	return global_position + Vector3(0.0, 1.46, 0.0)
 
 func _get_target_head_pos(node: Node3D) -> Vector3:
@@ -566,19 +633,17 @@ func _get_interaction_point() -> Vector3:
 func _is_player_stun_overlapping(player: Node) -> bool:
 	if not player or not is_instance_valid(player):
 		return false
-	var stun_area = _get_player_stun_detector(player)
-	if not stun_area or not is_instance_valid(stun_area):
-		return false
 	if not shop_trigger_area or not is_instance_valid(shop_trigger_area):
 		return false
 
-	# 1. Physics overlap validation with shop trigger area
-	if not stun_area.overlaps_area(shop_trigger_area):
+	# 1. Physics overlap validation with shop trigger area (native Area3D body overlap on Player Layer 6)
+	if not shop_trigger_area.overlaps_body(player):
 		return false
 
-	# 2. Maximum global distance validation between player stun detector and counter
+	# 2. Maximum global distance validation between player stun detector (or torso fallback) and counter
 	var interact_pos = _get_interaction_point()
-	var stun_pos = stun_area.global_position
+	var stun_area = _get_player_stun_detector(player)
+	var stun_pos = stun_area.global_position if (stun_area and is_instance_valid(stun_area)) else (player.global_position + Vector3(0.0, 1.0, 0.0))
 	var dist = stun_pos.distance_to(interact_pos)
 	if dist > max_interaction_distance:
 		return false
@@ -647,9 +712,12 @@ func _setup_shop_trigger() -> void:
 			shop_trigger_area.add_child(col_shape)
 			add_child(shop_trigger_area)
 			
-	# Configure collision layer for player stun detection (Layer 14: 8192)
-	shop_trigger_area.collision_layer = 8192
-	shop_trigger_area.collision_mask = 0
+	# Keep ShopTriggerArea off all collision layers & non-monitorable so gun/aim raycasts never hit it,
+	# while monitoring Player body on Layer 6 (bit 32 from player's collision_layer = 42)
+	shop_trigger_area.collision_layer = 0
+	shop_trigger_area.collision_mask = 32
+	shop_trigger_area.monitoring = true
+	shop_trigger_area.monitorable = false
 	if not shop_trigger_area.is_in_group("bullet_ignore"):
 		shop_trigger_area.add_to_group("bullet_ignore")
 		

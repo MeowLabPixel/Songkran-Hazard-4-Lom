@@ -135,6 +135,10 @@ var _smoothed_angular_velocity: float = 0.0
 var rig: Node3D
 var _walk_markers: Array[float] = [0.5, 1.0]
 var _enemy_meshes: Array[MeshInstance3D] = []
+var _left_hand_meshes: Array[MeshInstance3D] = []
+var _right_hand_meshes: Array[MeshInstance3D] = []
+var _body_meshes: Array[MeshInstance3D] = []
+var _aura_overlays_active: bool = false
 var _takedown_aura_alpha: float = 0.0
 var _left_hand_aura_alpha: float = 0.0
 var _right_hand_aura_alpha: float = 0.0
@@ -169,14 +173,22 @@ var _foot_ik: SimpleFootIK = null
 # ─── Performance Distance LOD ──────────────────────────────────────────────
 @export_group("Performance LOD")
 @export var enable_distance_lod: bool = true
+@export var enable_on_demand_hitboxes: bool = true
+@export var aim_hitbox_hold_duration: float = 2.0
 @export var lod_near_distance: float = 28.0
 @export var lod_far_distance: float = 55.0
 @export var lod_mid_hitbox_interval: int = 3
 @export var lod_far_hitbox_interval: int = 8
 @export var lod_offscreen_anim_fade_duration: float = 0.6
+@export var far_onscreen_anim_tick_interval: int = 4
 
 var _hitbox_zones: Array = []
 var _grab_hitboxes: Array = []
+var _coarse_aim_proxy: Area3D = null
+var _coarse_aim_proxy_shape: CollisionShape3D = null
+var _full_hitboxes_active: bool = true
+var _aim_hitbox_timer: float = 0.0
+var _hit_reaction_active_timer: float = 0.0
 var _nav_agent: NavigationAgent3D = null
 var _lean_modifier: SkeletonModifier3D = null
 var _head_look_modifier: SkeletonModifier3D = null
@@ -189,7 +201,10 @@ var _lod_proc_accum: float = 0.0
 var _vis_notifier: VisibleOnScreenNotifier3D = null
 var _is_on_screen: bool = true
 var _anim_tree_orig_callback_mode: AnimationMixer.AnimationCallbackModeProcess = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+var _anim_playback: AnimationNodeStateMachinePlayback = null
 var _offscreen_anim_fade: float = 0.0
+var _far_anim_tick_counter: int = 0
+var _far_anim_accum_delta: float = 0.0
 
 
 func _get_footstep_markers(anim_player: AnimationPlayer, anim_name: String) -> Array[float]:
@@ -259,8 +274,10 @@ func _ready() -> void:
 		anim_tree = get_node_or_null("AnimationTree") as AnimationTree
 	if anim_tree:
 		_anim_tree_orig_callback_mode = anim_tree.callback_mode_process
+		_anim_playback = anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	_setup_visibility_notifier()
 	_lod_check_timer = randf_range(0.0, 0.2)
+	_far_anim_tick_counter = randi() % maxi(far_onscreen_anim_tick_interval, 1)
 	
 	if anim_player and show_debug_label:
 		print("[EnemyBase] AnimationPlayer found: %s" % anim_player.get_path())
@@ -287,7 +304,7 @@ func _ready() -> void:
 	var nav = get_node_or_null("NavigationAgent3D") as NavigationAgent3D
 	_nav_agent = nav
 	if nav:
-		nav.avoidance_enabled = true
+		nav.avoidance_enabled = false
 		nav.radius = 0.5
 		nav.neighbor_distance = 10.0
 		nav.max_neighbors = 10
@@ -393,14 +410,26 @@ func _ready() -> void:
 			if not _grab_hitboxes.has(node):
 				_grab_hitboxes.append(node)
 
-	# Cache all MeshInstance3Ds for shader effects
+	# Cache all MeshInstance3Ds for shader effects and pre-classify hand/body meshes
 	_find_meshes_recursive(self, _enemy_meshes)
+	_left_hand_meshes.clear()
+	_right_hand_meshes.clear()
+	_body_meshes.clear()
+	for mesh in _enemy_meshes:
+		if _is_left_hand_mesh(mesh):
+			_left_hand_meshes.append(mesh)
+		elif _is_right_hand_mesh(mesh):
+			_right_hand_meshes.append(mesh)
+		else:
+			_body_meshes.append(mesh)
 	_setup_attack_prep_vfx()
+	_setup_coarse_aim_proxy()
 
 	state_machine.initialize("StateIdle")
 	state_machine.state_changed.connect(_on_state_changed)
 	if debug_label:
 		debug_label.text = "State: %s" % state_machine.get_current_state_name()
+	_sync_combat_and_aim_features(true)
 
 func _disable_attack_hitboxes() -> void:
 	for skel_base in [
@@ -419,6 +448,8 @@ func _disable_attack_hitboxes() -> void:
 
 # ─── HP / Damage ───────────────────────────────────────────────────────────
 func take_hit(hit_data: Dictionary) -> void:
+	_hit_reaction_active_timer = 1.5
+	request_full_hitboxes()
 	_wake_from_lod()
 	last_hit_was_lethal = false
 	last_hit_entered_act1 = false
@@ -849,6 +880,8 @@ func _on_state_changed(old_state: String, new_state: String) -> void:
 	elif new_state in ["StateIdle", "StateDefeated"]:
 		EnemyRegistry.set_in_combat(self, false)
 
+	_sync_combat_and_aim_features(true)
+
 	if show_debug_label:
 		print("[EnemyBase] State: %s → %s  |  HP: %d/%d" % [old_state, new_state, current_hp, MAX_HP])
 	if debug_label:
@@ -875,6 +908,12 @@ func _update_aura_overlays(delta: float) -> void:
 	var active_attack = get_active_attack_type()
 	var target_left = 1.0 if (active_attack == "attack_2" or active_attack == "attack_grab") else 0.0
 	var target_right = 1.0 if (active_attack == "attack_1" or active_attack == "attack_grab") else 0.0
+
+	# Fast O(1) early-out when no aura is active or fading
+	if target_takedown == 0.0 and target_left == 0.0 and target_right == 0.0 \
+			and _takedown_aura_alpha == 0.0 and _left_hand_aura_alpha == 0.0 and _right_hand_aura_alpha == 0.0 \
+			and not _aura_overlays_active:
+		return
 	
 	# 2. Interpolate alphas
 	_takedown_aura_alpha = move_toward(_takedown_aura_alpha, target_takedown, delta * _aura_fade_speed)
@@ -910,34 +949,22 @@ func _update_aura_overlays(delta: float) -> void:
 	if _right_hand_aura_material:
 		_right_hand_aura_material.set_shader_parameter("alpha_val", _right_hand_aura_alpha)
 		
-	# 4. Assign overlays based on priorities
-	for mesh in _enemy_meshes:
-		if not is_instance_valid(mesh):
-			continue
-			
-		var is_left = _is_left_hand_mesh(mesh)
-		var is_right = _is_right_hand_mesh(mesh)
-		
-		if is_left:
-			if _takedown_aura_alpha > 0.0:
-				mesh.material_overlay = _takedown_aura_material
-			elif _left_hand_aura_alpha > 0.0:
-				mesh.material_overlay = _left_hand_aura_material
-			else:
-				mesh.material_overlay = null
-		elif is_right:
-			if _takedown_aura_alpha > 0.0:
-				mesh.material_overlay = _takedown_aura_material
-			elif _right_hand_aura_alpha > 0.0:
-				mesh.material_overlay = _right_hand_aura_material
-			else:
-				mesh.material_overlay = null
-		else:
-			# Non-hand body parts
-			if _takedown_aura_alpha > 0.0:
-				mesh.material_overlay = _takedown_aura_material
-			else:
-				mesh.material_overlay = null
+	# 4. Assign overlays using pre-classified mesh lists and only write when changed
+	var desired_left: Material = _takedown_aura_material if _takedown_aura_alpha > 0.0 else (_left_hand_aura_material if _left_hand_aura_alpha > 0.0 else null)
+	var desired_right: Material = _takedown_aura_material if _takedown_aura_alpha > 0.0 else (_right_hand_aura_material if _right_hand_aura_alpha > 0.0 else null)
+	var desired_body: Material = _takedown_aura_material if _takedown_aura_alpha > 0.0 else null
+
+	for mesh in _left_hand_meshes:
+		if is_instance_valid(mesh) and mesh.material_overlay != desired_left:
+			mesh.material_overlay = desired_left
+	for mesh in _right_hand_meshes:
+		if is_instance_valid(mesh) and mesh.material_overlay != desired_right:
+			mesh.material_overlay = desired_right
+	for mesh in _body_meshes:
+		if is_instance_valid(mesh) and mesh.material_overlay != desired_body:
+			mesh.material_overlay = desired_body
+
+	_aura_overlays_active = (desired_left != null or desired_right != null or desired_body != null)
 
 func get_active_attack_type() -> String:
 	# If in StateAttack, check current_attack_type
@@ -945,11 +972,10 @@ func get_active_attack_type() -> String:
 		return current_attack_type
 	
 	# If preparing (has token in StateHunt)
-	var token_manager = get_node_or_null("/root/AttackTokenManager")
-	if token_manager:
-		if token_manager.has_grab_token(self):
+	if typeof(AttackTokenManager) != TYPE_NIL:
+		if AttackTokenManager.has_grab_token(self):
 			return "attack_grab"
-		if token_manager.has_token(self):
+		if AttackTokenManager.has_token(self):
 			return selected_attack_type
 		
 	return ""
@@ -1152,15 +1178,19 @@ func _is_visible_to_camera() -> bool:
 
 func _on_lod_screen_entered() -> void:
 	_is_on_screen = true
-	_restore_native_animation()
+	if _lod_tier < 2 or _is_in_combat_state() or _aim_hitbox_timer > 0.0:
+		_restore_native_animation()
+	_sync_combat_and_aim_features()
 
 
 func _on_lod_screen_exited() -> void:
 	_is_on_screen = false
+	_sync_combat_and_aim_features()
 
 
 func _restore_native_animation() -> void:
 	_offscreen_anim_fade = 0.0
+	_far_anim_accum_delta = 0.0
 	if anim_tree and is_instance_valid(anim_tree):
 		if anim_tree.callback_mode_process != _anim_tree_orig_callback_mode:
 			anim_tree.callback_mode_process = _anim_tree_orig_callback_mode
@@ -1171,7 +1201,36 @@ func _restore_native_animation() -> void:
 func _update_offscreen_animation_fade(delta: float) -> void:
 	if not anim_tree or not is_instance_valid(anim_tree):
 		return
-	if _is_visible_to_camera() or _lod_tier < 2 or is_defeated:
+	var in_combat := _is_in_combat_state()
+	var aimed := _aim_hitbox_timer > 0.0
+	if in_combat or aimed or is_defeated:
+		_restore_native_animation()
+		return
+
+	var on_screen := _is_visible_to_camera()
+	if on_screen:
+		if _lod_tier < 2:
+			_restore_native_animation()
+			return
+		# On-screen Tier 2 (> 55m) idle enemy: throttle AnimationTree to ~15 Hz
+		var step_interval := maxi(far_onscreen_anim_tick_interval, 1)
+		if step_interval <= 1:
+			_restore_native_animation()
+			return
+		_offscreen_anim_fade = 0.0
+		if anim_tree.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			anim_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		if not anim_tree.active:
+			anim_tree.active = true
+		_far_anim_accum_delta += delta
+		_far_anim_tick_counter += 1
+		if (_far_anim_tick_counter % step_interval) == 0:
+			anim_tree.advance(_far_anim_accum_delta)
+			_far_anim_accum_delta = 0.0
+		return
+
+	# Off-screen idle enemy: keep close enemies (< 28m) animated, pause Tier 1 & Tier 2
+	if _lod_tier < 1:
 		_restore_native_animation()
 		return
 
@@ -1196,17 +1255,117 @@ func _update_offscreen_animation_fade(delta: float) -> void:
 		anim_tree.active = false
 
 
+func _setup_coarse_aim_proxy() -> void:
+	if _coarse_aim_proxy and is_instance_valid(_coarse_aim_proxy):
+		return
+	var proxy := Area3D.new()
+	proxy.name = "CoarseAimProxy"
+	proxy.collision_layer = 8192 # Layer 14 (Hitboxes) so player aim & gun raycasts detect sleeping enemies
+	proxy.collision_mask = 0
+	proxy.monitoring = false
+	proxy.monitorable = true
+	proxy.set_meta("coarse_aim_proxy_owner", self)
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.55
+	cap.height = 2.0
+	col.shape = cap
+	col.position = Vector3(0.0, 1.0, 0.0)
+	proxy.add_child(col)
+	add_child(proxy)
+	_coarse_aim_proxy = proxy
+	_coarse_aim_proxy_shape = col
+
+
+func _is_in_combat_state() -> bool:
+	if is_defeated:
+		return false
+	if is_targeted_for_takedown or is_takedown_defeat:
+		return true
+	var state_name := state_machine.get_current_state_name() if state_machine else ""
+	return state_name != "" and state_name != "StateIdle" and state_name != "StateDefeated"
+
+
+func request_full_hitboxes(hold_sec: float = -1.0) -> void:
+	var hold := hold_sec if hold_sec > 0.0 else aim_hitbox_hold_duration
+	var was_aimed := _aim_hitbox_timer > 0.0
+	_aim_hitbox_timer = maxf(_aim_hitbox_timer, hold)
+	if not _full_hitboxes_active or not was_aimed:
+		_restore_native_animation()
+		_sync_combat_and_aim_features(true)
+
+
+func _set_full_hitboxes_active(active: bool, force: bool = false) -> void:
+	if not force and _full_hitboxes_active == active:
+		return
+	_full_hitboxes_active = active
+	var proxy_enabled := (not active) and visible and is_inside_tree()
+	if _coarse_aim_proxy and is_instance_valid(_coarse_aim_proxy):
+		_coarse_aim_proxy.collision_layer = 8192 if proxy_enabled else 0
+		_coarse_aim_proxy.monitorable = proxy_enabled
+	if _coarse_aim_proxy_shape and is_instance_valid(_coarse_aim_proxy_shape):
+		_coarse_aim_proxy_shape.disabled = not proxy_enabled
+	var sync_interval := 1 if (_is_in_combat_state() or _aim_hitbox_timer > 0.0) else _lod_phys_interval
+	for hz in _hitbox_zones:
+		if is_instance_valid(hz):
+			if hz.has_method("set_active_for_lod"):
+				hz.set_active_for_lod(active, sync_interval)
+			elif hz.has_method("set_lod_sync"):
+				hz.set_lod_sync(active, sync_interval)
+
+
+func _sync_combat_and_aim_features(force: bool = false) -> void:
+	var in_combat := _is_in_combat_state()
+	var aimed := _aim_hitbox_timer > 0.0
+	var state_name := state_machine.get_current_state_name() if state_machine else ""
+	var moving_horiz := (velocity.x * velocity.x + velocity.z * velocity.z) > 0.01
+
+	var want_full_hitboxes := (not enable_on_demand_hitboxes) or in_combat or aimed
+	_set_full_hitboxes_active(want_full_hitboxes, force)
+
+	if _nav_agent and is_instance_valid(_nav_agent):
+		var want_avoid := (not is_defeated) and state_name == "StateHunt"
+		if _nav_agent.avoidance_enabled != want_avoid:
+			_nav_agent.avoidance_enabled = want_avoid
+	if _lean_modifier and is_instance_valid(_lean_modifier):
+		var want_lean := in_combat or (not is_defeated and _lod_tier == 0 and moving_horiz)
+		if _lean_modifier.active != want_lean:
+			_lean_modifier.active = want_lean
+	if _head_look_modifier and is_instance_valid(_head_look_modifier):
+		var want_head := (not is_defeated) and (in_combat or aimed)
+		if _head_look_modifier.active != want_head:
+			_head_look_modifier.active = want_head
+	if _hit_reaction_modifier and is_instance_valid(_hit_reaction_modifier):
+		var want_hit_react := in_combat or aimed or (_hit_reaction_active_timer > 0.0)
+		if _hit_reaction_modifier.active != want_hit_react:
+			_hit_reaction_modifier.active = want_hit_react
+	if face_controller and is_instance_valid(face_controller):
+		var want_face := (not is_defeated) and _is_visible_to_camera() and (in_combat or aimed)
+		if face_controller.is_processing() != want_face:
+			face_controller.set_process(want_face)
+	for gh in _grab_hitboxes:
+		if is_instance_valid(gh):
+			if gh.is_physics_processing() != in_combat:
+				gh.set_physics_process(in_combat)
+			if in_combat and gh.has_method("set_lod_sync"):
+				gh.set_lod_sync(_lod_phys_interval)
+
+
 func register_hitbox_zone(hz: Node) -> void:
 	if hz and not _hitbox_zones.has(hz):
 		_hitbox_zones.append(hz)
-		if hz.has_method("set_lod_sync"):
-			hz.set_lod_sync(true, _lod_phys_interval)
+		if hz.has_method("set_active_for_lod"):
+			hz.set_active_for_lod(_full_hitboxes_active, _lod_phys_interval)
+		elif hz.has_method("set_lod_sync"):
+			hz.set_lod_sync(_full_hitboxes_active, _lod_phys_interval)
 
 
 func _wake_from_lod() -> void:
 	_restore_native_animation()
 	if _lod_tier != 0:
 		_apply_lod_tier(0)
+	else:
+		_sync_combat_and_aim_features(true)
 
 
 func _update_distance_lod(delta: float) -> void:
@@ -1221,10 +1380,8 @@ func _update_distance_lod(delta: float) -> void:
 		return
 	_lod_check_timer = 0.2
 
-	# Always stay at full LOD during active combat, hits, knockdowns, takedowns, or hunting
-	var state_name := state_machine.get_current_state_name() if state_machine else ""
-	if is_targeted_for_takedown or is_takedown_defeat \
-			or (state_name != "" and state_name != "StateIdle" and state_name != "StateDefeated"):
+	# Always stay at full LOD during active combat, hits, knockdowns, takedowns, hunting, or when aimed at
+	if _is_in_combat_state() or _aim_hitbox_timer > 0.0:
 		if _lod_tier != 0:
 			_apply_lod_tier(0)
 		_restore_native_animation()
@@ -1260,33 +1417,16 @@ func _update_distance_lod(delta: float) -> void:
 func _apply_lod_tier(tier: int) -> void:
 	_lod_tier = tier
 	var interval := 1
-	var active_full := (tier == 0)
 	match tier:
 		0:
 			interval = 1
 			_restore_native_animation()
-			if face_controller and is_instance_valid(face_controller):
-				face_controller.set_process(true)
 		1:
 			interval = maxi(lod_mid_hitbox_interval, 2)
-			_restore_native_animation()
-			if face_controller and is_instance_valid(face_controller):
-				face_controller.set_process(false)
-		2:
-			interval = maxi(lod_far_hitbox_interval, 4)
 			if _is_visible_to_camera():
 				_restore_native_animation()
-			if face_controller and is_instance_valid(face_controller):
-				face_controller.set_process(false)
-
-	if _nav_agent and is_instance_valid(_nav_agent) and not is_defeated:
-		_nav_agent.avoidance_enabled = active_full
-	if _lean_modifier and is_instance_valid(_lean_modifier):
-		_lean_modifier.active = active_full
-	if _head_look_modifier and is_instance_valid(_head_look_modifier):
-		_head_look_modifier.active = active_full
-	if _hit_reaction_modifier and is_instance_valid(_hit_reaction_modifier):
-		_hit_reaction_modifier.active = active_full
+		2:
+			interval = maxi(lod_far_hitbox_interval, 4)
 
 	_lod_phys_interval = interval
 	if interval == 1:
@@ -1294,12 +1434,7 @@ func _apply_lod_tier(tier: int) -> void:
 		_lod_proc_accum = 0.0
 	if state_machine and state_machine.has_method("set_physics_tick_interval"):
 		state_machine.set_physics_tick_interval(interval)
-	for hz in _hitbox_zones:
-		if is_instance_valid(hz) and hz.has_method("set_lod_sync"):
-			hz.set_lod_sync(true, interval)
-	for gh in _grab_hitboxes:
-		if is_instance_valid(gh) and gh.has_method("set_lod_sync"):
-			gh.set_lod_sync(interval)
+	_sync_combat_and_aim_features(true)
 
 
 # ─── Movement & Grounding ─────────────────────────────────────────────────
@@ -1327,7 +1462,9 @@ func _step_character_movement(delta: float) -> void:
 func _update_foot_ik_state() -> void:
 	if not _foot_ik or not is_instance_valid(_foot_ik):
 		return
-	var ik_allowed := enable_foot_ik and not is_defeated and _lod_tier == 0 and _is_visible_to_camera()
+	var moving_horiz := (velocity.x * velocity.x + velocity.z * velocity.z) > 0.01
+	var ik_allowed := enable_foot_ik and not is_defeated and _lod_tier == 0 and _is_visible_to_camera() \
+			and (_is_in_combat_state() or _aim_hitbox_timer > 0.0 or moving_horiz)
 	if ik_allowed and state_machine and state_machine.current_state:
 		var sname := state_machine.current_state.name
 		if sname in ["StateKnockdown", "StateTakedownable", "StateGetUp", "StateDefeated", "StateStun", "StateHitPush"]:
@@ -1345,6 +1482,18 @@ func _update_foot_ik_state() -> void:
 
 # ─── Procedural Animation ──────────────────────────────────────────────────
 func _physics_process(delta: float) -> void:
+	var timers_expired := false
+	if _aim_hitbox_timer > 0.0:
+		_aim_hitbox_timer = maxf(0.0, _aim_hitbox_timer - delta)
+		if _aim_hitbox_timer == 0.0:
+			timers_expired = true
+	if _hit_reaction_active_timer > 0.0:
+		_hit_reaction_active_timer = maxf(0.0, _hit_reaction_active_timer - delta)
+		if _hit_reaction_active_timer == 0.0:
+			timers_expired = true
+	if timers_expired:
+		_sync_combat_and_aim_features()
+
 	_step_character_movement(delta)
 	_update_distance_lod(delta)
 	_update_offscreen_animation_fade(delta)
@@ -1381,13 +1530,16 @@ func _physics_process(delta: float) -> void:
 	_update_skeleton_tilt(proc_delta)
 
 	# Process footstep sound logic based on animation play position and loaded markers
-	if not is_defeated:
+	var horiz_vel_sq := velocity.x * velocity.x + velocity.z * velocity.z
+	if not is_defeated and _lod_tier < 2 and (horiz_vel_sq > 0.05 or _last_norm_pos >= 0.0):
 		if anim_tree and anim_tree.active:
-			var pb = anim_tree.get("parameters/playback")
+			if not _anim_playback:
+				_anim_playback = anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+			var pb = _anim_playback
 			if pb:
 				var current_node = pb.get_current_node()
 				if current_node == anim_set.walk_anim or current_node == anim_set.dead_walk:
-					var is_moving = Vector2(velocity.x, velocity.z).length_squared() > 0.05
+					var is_moving = horiz_vel_sq > 0.05
 					if is_moving:
 						var length = 1.0 # Walk and DeadWalk animations are 1.0s cycles
 						var play_pos = pb.get_current_play_position()
@@ -1622,8 +1774,12 @@ func reset_for_spawn() -> void:
 	# Reset nav agent
 	var nav = get_node_or_null("NavigationAgent3D") as NavigationAgent3D
 	if nav:
-		nav.avoidance_enabled = true
+		nav.avoidance_enabled = false
 		nav.set_velocity(Vector3.ZERO)
+
+	_aim_hitbox_timer = 0.0
+	_hit_reaction_active_timer = 0.0
+	_aura_overlays_active = false
 
 	if _foot_ik and is_instance_valid(_foot_ik):
 		_foot_ik.reset()
@@ -1653,10 +1809,19 @@ func reset_for_spawn() -> void:
 
 	_wake_from_lod()
 	_disable_attack_hitboxes()
+	_sync_combat_and_aim_features(true)
 	EnemyRegistry.register_enemy(self)
 
 func deactivate_for_pool() -> void:
+	_aim_hitbox_timer = 0.0
+	_hit_reaction_active_timer = 0.0
 	_apply_lod_tier(2)
+	_set_full_hitboxes_active(false, true)
+	if _coarse_aim_proxy and is_instance_valid(_coarse_aim_proxy):
+		_coarse_aim_proxy.collision_layer = 0
+		_coarse_aim_proxy.monitorable = false
+	if _coarse_aim_proxy_shape and is_instance_valid(_coarse_aim_proxy_shape):
+		_coarse_aim_proxy_shape.disabled = true
 	if _foot_ik and is_instance_valid(_foot_ik):
 		_foot_ik.reset()
 	EnemyRegistry.unregister_enemy(self)

@@ -9,57 +9,67 @@ var player: Node3D
 
 var current_yaw: float = 0.0
 var current_pitch: float = 0.0
+var _cached_skeleton: Skeleton3D = null
+var _head_bone_idx: int = -1
+var _parent_bone_idx: int = -1
+var _cached_player_head: Node3D = null
+var _player_head_resolved: bool = false
 
 func _process_modification() -> void:
 	if not enemy or not enemy.is_inside_tree(): return
 	var skeleton: Skeleton3D = get_skeleton()
 	if not skeleton: return
+
+	if skeleton != _cached_skeleton:
+		_cached_skeleton = skeleton
+		_head_bone_idx = skeleton.find_bone(head_bone_name)
+		_parent_bone_idx = skeleton.get_bone_parent(_head_bone_idx) if _head_bone_idx != -1 else -1
+	if _head_bone_idx == -1: return
 	
 	if not player or not player.is_inside_tree():
 		var players = get_tree().get_nodes_in_group("player")
 		if players.size() > 0:
 			player = players[0]
+			_cached_player_head = player.get_node_or_null("Re4Lom Base Rig/rig/Skeleton3D/Head") as Node3D
+			_player_head_resolved = true
 		else:
-			_relax_head()
+			if absf(current_yaw) > 0.001 or absf(current_pitch) > 0.001:
+				_relax_head()
 			return
-			
-	var head_idx = skeleton.find_bone(head_bone_name)
-	if head_idx == -1: return
-	
+	elif not _player_head_resolved:
+		_cached_player_head = player.get_node_or_null("Re4Lom Base Rig/rig/Skeleton3D/Head") as Node3D
+		_player_head_resolved = true
+
 	# Relax head tracking during quick turn back
-	if enemy and enemy.state_machine and enemy.state_machine.current_state and enemy.state_machine.current_state.name == "StateTurnBack":
-		_relax_head()
+	if enemy.state_machine and enemy.state_machine.current_state and enemy.state_machine.current_state.name == "StateTurnBack":
+		if absf(current_yaw) > 0.001 or absf(current_pitch) > 0.001:
+			_relax_head()
 		return
-	
-	# Target the player's camera height rather than face height
-	var target_pos = player.global_position + Vector3(0, 3.0, 0)
-	
-	# Try to find the exact Head bone attachment node
-	var exact_head = player.get_node_or_null("Re4Lom Base Rig/rig/Skeleton3D/Head")
-	if exact_head and exact_head is Node3D:
-		target_pos = exact_head.global_position
-	var my_head_pos = skeleton.to_global(skeleton.get_bone_global_pose(head_idx).origin)
-	var dir_to_target = (target_pos - my_head_pos).normalized()
-	
-	var local_dir = enemy.global_transform.basis.inverse() * dir_to_target
-	# local forward is -Z. Right is X. Up is Y.
-	var target_yaw = atan2(-local_dir.x, -local_dir.z)
-	# Invert the pitch calculation because this bone's positive X rotation bends it downward!
-	# Without this inversion, looking at a lower target causes the neck to bend UP.
-	var target_pitch = -asin(local_dir.y)
-	
-	# Clamp angles to prevent snapping necks Exorcist-style
-	target_yaw = clamp(target_yaw, deg_to_rad(-max_angle_deg), deg_to_rad(max_angle_deg))
-	
-	# Restrict looking down to prevent unnatural neck drooping
-	var max_down = 5.0
-	target_pitch = clamp(target_pitch, deg_to_rad(-max_angle_deg), deg_to_rad(max_down))
-	
-	var dist = enemy.global_position.distance_to(player.global_position)
-	if dist > 15.0 or dist < 0.3:
-		# Don't track if too far, or if extremely close (to avoid neck snapping)
-		target_yaw = 0.0
-		target_pitch = 0.0
+
+	var dist_sq := enemy.global_position.distance_squared_to(player.global_position)
+	var out_of_range := dist_sq > 225.0 or dist_sq < 0.09
+	if out_of_range and absf(current_yaw) < 0.001 and absf(current_pitch) < 0.001:
+		current_yaw = 0.0
+		current_pitch = 0.0
+		return
+
+	var target_yaw: float = 0.0
+	var target_pitch: float = 0.0
+	if not out_of_range:
+		var target_pos: Vector3
+		if is_instance_valid(_cached_player_head):
+			target_pos = _cached_player_head.global_position
+		else:
+			target_pos = player.global_position + Vector3(0, 3.0, 0)
+		var my_head_pos = skeleton.to_global(skeleton.get_bone_global_pose(_head_bone_idx).origin)
+		var dir_to_target = (target_pos - my_head_pos).normalized()
+		
+		var local_dir = enemy.global_transform.basis.inverse() * dir_to_target
+		# local forward is -Z. Right is X. Up is Y.
+		target_yaw = clampf(atan2(-local_dir.x, -local_dir.z), deg_to_rad(-max_angle_deg), deg_to_rad(max_angle_deg))
+		# Invert the pitch calculation because this bone's positive X rotation bends it downward!
+		var max_down = 5.0
+		target_pitch = clampf(-asin(clampf(local_dir.y, -1.0, 1.0)), deg_to_rad(-max_angle_deg), deg_to_rad(max_down))
 		
 	var delta = get_process_delta_time()
 	if delta <= 0.0: delta = 0.016
@@ -69,18 +79,17 @@ func _process_modification() -> void:
 	
 	var head_rot = Basis.from_euler(Vector3(current_pitch, current_yaw, 0.0))
 	
-	var pose = skeleton.get_bone_pose(head_idx)
-	var parent_idx = skeleton.get_bone_parent(head_idx)
+	var pose = skeleton.get_bone_pose(_head_bone_idx)
 	var local_rot_basis: Basis
 	
-	if parent_idx == -1:
+	if _parent_bone_idx == -1:
 		local_rot_basis = head_rot
 	else:
-		var p_pose = skeleton.get_bone_global_pose(parent_idx)
+		var p_pose = skeleton.get_bone_global_pose(_parent_bone_idx)
 		local_rot_basis = p_pose.basis.inverse() * head_rot * p_pose.basis
 		
 	pose.basis = local_rot_basis * pose.basis
-	skeleton.set_bone_pose(head_idx, pose)
+	skeleton.set_bone_pose(_head_bone_idx, pose)
 
 func reset() -> void:
 	current_yaw = 0.0

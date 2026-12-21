@@ -52,6 +52,18 @@ func _run() -> void:
 	print("VATBaker: All Full VAT crowd assets baked to " + OUTPUT_DIR)
 
 
+func _build_vat_mesh_with_lods(arrays: Array) -> ArrayMesh:
+	var imp := ImporterMesh.new()
+	imp.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	imp.generate_lods(deg_to_rad(60.0), deg_to_rad(60.0), [])
+	var mesh: ArrayMesh = imp.get_mesh()
+	if not mesh or mesh.get_surface_count() == 0:
+		mesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.custom_aabb = AABB(Vector3(-1.5, -0.2, -1.5), Vector3(3.0, 2.5, 3.0))
+	return mesh
+
+
 func _sync_bone_attachments(root: Node3D, skeleton: Skeleton3D) -> void:
 	for child in skeleton.get_children():
 		if child is BoneAttachment3D:
@@ -389,9 +401,7 @@ func _bake_skinned_mesh_internal(
 		uv2[i] = Vector2(float(i), 0.0)
 	vat_arrays[Mesh.ARRAY_TEX_UV2] = uv2
 
-	var vat_mesh := ArrayMesh.new()
-	vat_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, vat_arrays)
-	vat_mesh.custom_aabb = AABB(Vector3(-1.5, -0.2, -1.5), Vector3(3.0, 2.5, 3.0))
+	var vat_mesh := _build_vat_mesh_with_lods(vat_arrays)
 	ResourceSaver.save(vat_mesh, "%s/%s_vat_mesh.tres" % [OUTPUT_DIR, output_prefix])
 
 	var meta := {
@@ -585,9 +595,7 @@ func _bake_prop_hierarchy(
 	mesh_arrays[Mesh.ARRAY_TEX_UV2] = combined_uv2
 	mesh_arrays[Mesh.ARRAY_INDEX] = combined_indices
 
-	var prop_mesh := ArrayMesh.new()
-	prop_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh_arrays)
-	prop_mesh.custom_aabb = AABB(Vector3(-1.5, -0.2, -1.5), Vector3(3.0, 2.5, 3.0))
+	var prop_mesh := _build_vat_mesh_with_lods(mesh_arrays)
 	ResourceSaver.save(prop_mesh, "%s/%s_vat_mesh.tres" % [OUTPUT_DIR, output_prefix])
 
 	var meta := {

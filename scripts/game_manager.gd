@@ -93,7 +93,7 @@ var show_crosshair: bool = true
 var look_at_player_camera: bool = false
 var debug_visualize_raycast: bool = false
 
-# --- Performance / Debug Stats Overlay (FPS & Draw Calls) ---
+# --- Performance / Debug Stats Overlay (FPS, Draw Calls & VRAM) ---
 var show_perf_overlay: bool = false
 var _perf_canvas: CanvasLayer = null
 var _perf_label: Label = null
@@ -243,7 +243,8 @@ func _update_perf_overlay(delta: float) -> void:
 		_perf_update_timer = 0.0
 		var fps = Engine.get_frames_per_second()
 		var draw_calls = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-		_perf_label.text = "FPS: %d\nDraw Calls: %d" % [fps, draw_calls]
+		var vram_bytes = Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)
+		_perf_label.text = "FPS: %d\nDraw Calls: %d\nVRAM: %s" % [fps, draw_calls, String.humanize_size(int(vram_bytes))]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS

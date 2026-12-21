@@ -67,10 +67,11 @@ var mouse_sensitivity: float = 0.002
 
 @export_group("Smooth Camera Follow")
 @export var enable_smooth_follow: bool = true
-@export var follow_speed_xz: float = 22.0
-@export var follow_speed_y: float = 16.0
+@export var follow_speed_xz: float = 7.0
+@export var follow_speed_y: float = 14.0
 @export var follow_max_lag_xz: float = 0.07
 @export var follow_max_lag_y: float = 0.06
+@export_range(0.0, 1.0, 0.05) var walk_forward_follow_scale: float = 0.5
 @export var aim_follow_speed_multiplier: float = 2.2
 @export var aim_follow_max_lag: float = 0.025
 @export var follow_teleport_reset_distance: float = 3.0
@@ -85,12 +86,16 @@ var mouse_sensitivity: float = 0.002
 @export var enable_pelvis_ik_height_sync: bool = true
 @export_range(0.0, 1.0, 0.05) var pelvis_ik_height_weight: float = 1.0
 
-var _follow_char_pos: Vector3 = Vector3.ZERO
+var _follow_lag_xz: Vector2 = Vector2.ZERO
+var _follow_char_y: float = 0.0
+var _follow_lag_y: float = 0.0
+var _last_char_pos: Vector3 = Vector3.ZERO
 var _follow_initialized: bool = false
 var _use_physics_interpolation: bool = false
 var _was_in_shop_cam: bool = false
 var _framing_offset_local: Vector3 = Vector3.ZERO
 var _cached_foot_ik: SimpleFootIK = null
+var _cached_statemachine: Node = null
 
 # Modern 3D Camera Screen Shake
 enum CameraShakeMode { DISABLED = 0, WEAKPOINT_ONLY = 1, ENABLED = 2 }
@@ -579,7 +584,11 @@ func _ready() -> void:
 	collision_smoothed_target = defaut_rear_spring_arm_length
 	collision_current_length = defaut_rear_spring_arm_length
 	_use_physics_interpolation = bool(ProjectSettings.get_setting("physics/common/physics_interpolation", false))
-	_follow_char_pos = character.global_position if character else global_position
+	var init_char_pos: Vector3 = character.global_position if character else global_position
+	_last_char_pos = init_char_pos
+	_follow_char_y = init_char_pos.y
+	_follow_lag_xz = Vector2.ZERO
+	_follow_lag_y = 0.0
 	_follow_initialized = true
 	
 	if get_tree() and get_tree().root.has_node("GameManager"):
@@ -643,14 +652,36 @@ func check_auto_shoulder_swap() -> void:
 func _exp_decay(speed: float, delta: float) -> float:
 	return 1.0 - exp(-speed * delta)
 
+func _is_character_sprinting() -> bool:
+	if not is_instance_valid(character):
+		return false
+	if not is_instance_valid(_cached_statemachine):
+		_cached_statemachine = character.get_node_or_null("Statemachine")
+	if is_instance_valid(_cached_statemachine):
+		var cur_state: Variant = _cached_statemachine.get("current_state")
+		if cur_state is Node and is_instance_valid(cur_state):
+			return (cur_state as Node).name == "Sprint"
+	return false
+
 func _update_smooth_follow(delta: float) -> void:
 	if not character or is_death_camera_active:
 		return
 
 	var target_char_pos: Vector3 = character.get_global_transform_interpolated().origin if _use_physics_interpolation else character.global_position
-	if not _follow_initialized or _was_in_shop_cam or target_char_pos.distance_to(_follow_char_pos) > follow_teleport_reset_distance:
-		_follow_char_pos = target_char_pos
+	if not _follow_initialized or _was_in_shop_cam or target_char_pos.distance_to(_last_char_pos) > follow_teleport_reset_distance:
+		_follow_lag_xz = Vector2.ZERO
+		_follow_char_y = target_char_pos.y
+		_follow_lag_y = 0.0
 		_follow_initialized = true
+	_last_char_pos = target_char_pos
+
+	var real_vel: Vector3 = character.get_real_velocity()
+	var local_vel: Vector3 = global_transform.basis.inverse() * real_vel
+	var is_sprinting: bool = _is_character_sprinting()
+	var run_spd_val: Variant = character.get("run_speed") if "run_speed" in character else 4.0
+	var walk_spd_val: Variant = character.get("walk_speed") if "walk_speed" in character else 3.0
+	var run_spd: float = maxf(float(run_spd_val), 0.1)
+	var walk_spd: float = maxf(float(walk_spd_val), 0.1)
 
 	if enable_smooth_follow and not is_shop_camera_active and not look_at_player:
 		var is_aim_tight: bool = character.is_aimming
@@ -658,36 +689,57 @@ func _update_smooth_follow(delta: float) -> void:
 		var xz_damp: float = _exp_decay(follow_speed_xz * speed_mult, delta)
 		var y_damp: float = _exp_decay(follow_speed_y * speed_mult, delta)
 
-		_follow_char_pos.x = lerpf(_follow_char_pos.x, target_char_pos.x, xz_damp)
-		_follow_char_pos.z = lerpf(_follow_char_pos.z, target_char_pos.z, xz_damp)
-		_follow_char_pos.y = lerpf(_follow_char_pos.y, target_char_pos.y, y_damp)
-
 		var max_xz: float = aim_follow_max_lag if is_aim_tight else follow_max_lag_xz
 		var max_y: float = aim_follow_max_lag if is_aim_tight else follow_max_lag_y
 		if is_hitting_wall:
 			max_xz = minf(max_xz, 0.04)
 			max_y = minf(max_y, 0.04)
 
-		var lag_xz := Vector2(_follow_char_pos.x - target_char_pos.x, _follow_char_pos.z - target_char_pos.z)
-		if lag_xz.length() > max_xz:
-			lag_xz = lag_xz.normalized() * max_xz
-			_follow_char_pos.x = target_char_pos.x + lag_xz.x
-			_follow_char_pos.z = target_char_pos.z + lag_xz.y
-		_follow_char_pos.y = clampf(_follow_char_pos.y, target_char_pos.y - max_y, target_char_pos.y + max_y)
-	else:
-		_follow_char_pos = target_char_pos
+		var vel_xz := Vector2(real_vel.x, real_vel.z)
+		var horiz_speed: float = vel_xz.length()
+		var target_lag_xz := Vector2.ZERO
+		if horiz_speed > 0.05 and max_xz > 0.0001:
+			var dir_xz: Vector2 = vel_xz / horiz_speed
+			var speed_scale: float = 0.0
+			if is_sprinting:
+				speed_scale = clampf(horiz_speed / run_spd, 0.0, 1.0)
+			else:
+				var forward_weight: float = clampf(-local_vel.z / horiz_speed, 0.0, 1.0)
+				var dir_scale: float = lerpf(1.0, walk_forward_follow_scale, forward_weight)
+				var ref_spd: float = lerpf(run_spd, walk_spd, forward_weight)
+				speed_scale = clampf(horiz_speed / ref_spd, 0.0, 1.0) * dir_scale
+			target_lag_xz = -dir_xz * (max_xz * speed_scale)
 
-	var is_aiming_now_calc = character and character.is_aimming
-	var is_grab_now_calc = character and character.is_grab
+		_follow_lag_xz = _follow_lag_xz.lerp(target_lag_xz, xz_damp)
+
+		_follow_char_y = lerpf(_follow_char_y, target_char_pos.y, y_damp)
+		var raw_lag_y: float = _follow_char_y - target_char_pos.y
+		if max_y > 0.0001:
+			raw_lag_y = clampf(raw_lag_y, -max_y * 3.0, max_y * 3.0)
+			_follow_char_y = target_char_pos.y + raw_lag_y
+			_follow_lag_y = max_y * tanh(raw_lag_y / max_y)
+		else:
+			_follow_char_y = target_char_pos.y
+			_follow_lag_y = 0.0
+	else:
+		_follow_lag_xz = Vector2.ZERO
+		_follow_char_y = target_char_pos.y
+		_follow_lag_y = 0.0
+
+	var is_aiming_now_calc: bool = character and character.is_aimming
+	var is_grab_now_calc: bool = character and character.is_grab
 	var target_framing := Vector3.ZERO
 	if enable_velocity_framing and not is_aiming_now_calc and not is_grab_now_calc and not is_action_camera_active() and not look_at_player:
-		var local_vel: Vector3 = global_transform.basis.inverse() * character.velocity
-		var ref_speed: float = maxf(float(character.get("run_speed")) if "run_speed" in character else 4.0, 0.1)
-		var strafe_ratio: float = clampf(local_vel.x / ref_speed, -1.0, 1.0)
-		var forward_ratio: float = clampf(-local_vel.z / ref_speed, -1.0, 1.0)
+		var strafe_ratio: float = clampf(local_vel.x / run_spd, -1.0, 1.0)
+		var forward_ratio: float = 0.0
+		if -local_vel.z > 0.0:
+			if is_sprinting:
+				forward_ratio = clampf(-local_vel.z / run_spd, 0.0, 1.0)
+			else:
+				forward_ratio = clampf(-local_vel.z / walk_spd, 0.0, 1.0) * walk_forward_follow_scale
 		target_framing.x = strafe_ratio * strafe_offset_amount
 		if not is_hitting_wall:
-			target_framing.z = maxf(0.0, forward_ratio) * forward_pullback_amount
+			target_framing.z = forward_ratio * forward_pullback_amount
 
 	_framing_offset_local = _framing_offset_local.lerp(target_framing, _exp_decay(velocity_framing_speed, delta))
 
@@ -711,8 +763,7 @@ func _process_shop_camera() -> void:
 	else:
 		var player_cam_transform = global_transform * current_local_transform
 		if character and _follow_initialized and enable_smooth_follow and not look_at_player:
-			var target_char_pos: Vector3 = character.get_global_transform_interpolated().origin if _use_physics_interpolation else character.global_position
-			player_cam_transform.origin += (_follow_char_pos - target_char_pos)
+			player_cam_transform.origin += Vector3(_follow_lag_xz.x, _follow_lag_y, _follow_lag_xz.y)
 		if _framing_offset_local.length_squared() > 0.000001:
 			player_cam_transform.origin += player_cam_transform.basis * _framing_offset_local
 		var q_player = player_cam_transform.basis.orthonormalized().get_rotation_quaternion()
@@ -879,8 +930,7 @@ func _process(delta: float) -> void:
 
 		var player_cam_transform = global_transform * current_local_transform
 		if character and _follow_initialized and enable_smooth_follow and not is_shop_camera_active and not look_at_player:
-			var target_char_pos: Vector3 = character.get_global_transform_interpolated().origin if _use_physics_interpolation else character.global_position
-			player_cam_transform.origin += (_follow_char_pos - target_char_pos)
+			player_cam_transform.origin += Vector3(_follow_lag_xz.x, _follow_lag_y, _follow_lag_xz.y)
 		if _framing_offset_local.length_squared() > 0.000001:
 			player_cam_transform.origin += player_cam_transform.basis * _framing_offset_local
 		

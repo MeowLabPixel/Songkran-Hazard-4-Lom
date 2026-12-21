@@ -227,12 +227,21 @@ func set_gun_aim_anim():
 	if not owner.gun_controller or not owner.gun_controller.current_gun or not owner.anim:
 		return
 	var gun_name = owner.gun_controller.current_gun.get_gun_name()
+	var req_name = ""
 	if gun_name == "Water pistol":
-		owner.anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", "pis")
+		req_name = "pis"
 	elif gun_name == "Water shotgun":
-		owner.anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", "shot")
+		req_name = "shot"
 	elif gun_name == "Water sniper":
-		owner.anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", "rifle")
+		req_name = "rifle"
+	if req_name != "":
+		var cur_aim_state = str(owner.anim.get("parameters/Main/Aim/BlendTree/Transition/current_state"))
+		var pending_req = str(owner.anim.get("parameters/Main/Aim/BlendTree/Transition/transition_request"))
+		if cur_aim_state != req_name:
+			if pending_req != req_name:
+				owner.anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", req_name)
+		elif pending_req != "" and pending_req != req_name:
+			owner.anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", "")
 
 func _evaluate_queued_exit() -> void:
 	var is_move = Input.is_action_pressed("ui_up") or Input.is_action_pressed("ui_down") or Input.is_action_pressed("ui_left") or Input.is_action_pressed("ui_right") or (typeof(Motion) != TYPE_NIL and Motion.input_dir != Vector2.ZERO)

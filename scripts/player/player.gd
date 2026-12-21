@@ -276,6 +276,17 @@ var _aim_debug_mesh: MeshInstance3D = null
 var _aim_debug_marker: MeshInstance3D = null
 var nav_agent: NavigationAgent3D = null
 var player_obstacle: NavigationObstacle3D = null
+var _statemachine: Node = null
+var _head_lookat: LookAtModifier3D = null
+var _lean_modifier: Node = null
+var _cached_aim_ray_query: PhysicsRayQueryParameters3D = null
+var _non_aim_ray_timer: float = 0.0
+var _npc_glance_scan_timer: float = 0.0
+var _stun_check_timer: float = 0.0
+var _last_prompt_visible: bool = false
+var _last_prompt_text: String = ""
+var _last_stun_in_shop: bool = false
+var _last_stun_merchant: Node = null
 
 const TILT_SPEED = 10.0
 var last_y_rotation: float = 0.0
@@ -428,6 +439,13 @@ func _ready() -> void:
 	for node in find_children("*", "CollisionObject3D", true, false):
 		if node is CollisionObject3D:
 			_player_collision_rids.append(node.get_rid())
+	_statemachine = get_node_or_null("Statemachine")
+	_cached_aim_ray_query = PhysicsRayQueryParameters3D.new()
+	_cached_aim_ray_query.collision_mask = 1 | 2 | 8192
+	_cached_aim_ray_query.collide_with_areas = true
+	_cached_aim_ray_query.collide_with_bodies = true
+	_cached_aim_ray_query.hit_from_inside = true
+	_cached_aim_ray_query.exclude = _player_collision_rids
 
 	# Reference physical takedown prompt UI in player_stat_hud
 	var hud = get_tree().get_first_node_in_group("player_ui") as PlayerStatHUD
@@ -469,6 +487,7 @@ func _ready() -> void:
 		var lean_modifier = preload("res://scripts/player/player_lean_modifier.gd").new()
 		lean_modifier.name = "SpineLeanModifier"
 		skeleton.add_child(lean_modifier)
+		_lean_modifier = lean_modifier
 		if enable_foot_ik:
 			_foot_ik = SimpleFootIK.new()
 			_foot_ik.name = "SimpleFootIK"
@@ -481,6 +500,7 @@ func _ready() -> void:
 		
 		# Create a separate aim target for the head so it doesn't drop down during sprint/lean
 		var head_lookat = skeleton.get_node_or_null("HeadLookAt")
+		_head_lookat = head_lookat as LookAtModifier3D
 		if head_lookat:
 			aim_target_head = Marker3D.new()
 			aim_target_head.name = "Aim_target_head"
@@ -532,7 +552,9 @@ func _process(delta: float) -> void:
 		glance_recovery_cooldown -= delta
 		
 	# Track action state transitions to trigger recovery cooldown when returning to Idle/locomotion
-	var current_sm = get_node_or_null("Statemachine")
+	if not is_instance_valid(_statemachine):
+		_statemachine = get_node_or_null("Statemachine")
+	var current_sm = _statemachine
 	var current_state_name = current_sm.current_state.name if (current_sm and current_sm.current_state) else ""
 	var is_cam_action = camera and camera.has_method("is_action_camera_active") and camera.is_action_camera_active()
 	var is_in_action = is_aimming or is_grab or is_quick_turn or is_cam_action or (current_state_name != "" and current_state_name not in ["Idle", "Run", "Walk", "Sprint"])
@@ -582,7 +604,7 @@ func _process(delta: float) -> void:
 	# 0.0 during Action States (Grab, Win/Fail, Get Hit, Takedown, Quick Turn, Action Camera, or default Idle without NPC)
 	var glance_inf = 1.0
 	if active_glance_npc:
-		var sm = get_node_or_null("Statemachine")
+		var sm = _statemachine
 		var is_sprint_state = sm and sm.current_state and sm.current_state.name == "Sprint"
 		if is_sprint_state:
 			glance_inf = 0.8
@@ -614,7 +636,9 @@ func _process(delta: float) -> void:
 	_update_skeleton_tilt(delta)
 		
 	if skeleton:
-		var head_lookat = skeleton.get_node_or_null("HeadLookAt")
+		if not is_instance_valid(_head_lookat):
+			_head_lookat = skeleton.get_node_or_null("HeadLookAt") as LookAtModifier3D
+		var head_lookat = _head_lookat
 		if head_lookat:
 			# Ensure horizontal twisting is always on so the head can lead turns!
 			head_lookat.use_secondary_rotation = true
@@ -627,10 +651,12 @@ func _process(delta: float) -> void:
 			# Smooth head look IK influence across all movement modes and transitions
 			head_lookat.influence = current_head_influence
 			
-		var lean_modifier = skeleton.get_node_or_null("SpineLeanModifier")
+		if not is_instance_valid(_lean_modifier):
+			_lean_modifier = skeleton.get_node_or_null("SpineLeanModifier")
+		var lean_modifier = _lean_modifier
 		if lean_modifier:
 			lean_modifier.current_velocity = velocity
-			var sm = get_node_or_null("Statemachine")
+			var sm = _statemachine
 			var is_reloading = sm and sm.current_state and sm.current_state.name == "Reload"
 			
 			lean_modifier.is_grab = is_grab
@@ -678,7 +704,7 @@ func _process(delta: float) -> void:
 
 	_update_aim_target(delta)
 	_update_idle_turn_blend(delta)
-	check_if_near_stun()
+	check_if_near_stun(delta)
 
 func _update_aim_target(delta: float) -> void:
 	if aim_target and camera and camera.targetref:
@@ -731,45 +757,58 @@ func _update_aim_target(delta: float) -> void:
 			if t_plane > 0.0:
 				ray_cast_start = ray_origin + ray_dir * t_plane
 
-		var space_state = get_world_3d().direct_space_state
-		var query = PhysicsRayQueryParameters3D.create(ray_cast_start, ray_cast_start + ray_dir * 1000.0)
-		query.collision_mask = 1 | 2 | 8192 # Detect Layer 1 (World), Layer 2 (Weakpoints), and Layer 14 (Hitboxes). Excludes Layer 3 CharacterBody3D capsule
-		query.collide_with_areas = true
-		query.collide_with_bodies = true
-		query.hit_from_inside = true
-		
-		# Exclude all player collision objects (capsule, hitboxes, takedown boxes, etc.) from this targeting raycast
-		query.exclude = _player_collision_rids
-		
 		var raw_target_pos = projected_target
 		var target_zone: String = ""
 		var target_enemy: Node = null
 		var target_hitbox: Area3D = null
 
-		var result = space_state.intersect_ray(query)
-		if result:
-			raw_target_pos = result.position
-			var col = result.get("collider")
-			if col is Area3D:
-				target_hitbox = col
-				var hz = col.get_node_or_null("HitboxZone") as HitboxZone
-				if hz:
-					target_zone = hz.zone_name
-					target_enemy = hz.get_target() if hz.has_method("get_target") else (hz._enemy if hz._enemy else hz.get("_anchalee"))
-			elif col is Node:
-				var candidate: Node = col
-				while candidate and not candidate.has_method("request_full_hitboxes") and not (candidate is CharacterBody3D and candidate.has_method("take_hit")):
-					candidate = candidate.get_parent()
-				if candidate:
-					target_enemy = candidate
-		
-		true_aim_position = raw_target_pos
-		aim_target_zone = target_zone
-		aim_target_enemy = target_enemy
-		aim_target_hitbox = target_hitbox
+		var should_raycast := is_aimming or (_was_aiming_last_frame != is_aimming)
+		if not should_raycast:
+			_non_aim_ray_timer -= delta
+			if _non_aim_ray_timer <= 0.0:
+				_non_aim_ray_timer = 0.10
+				should_raycast = true
 
-		if target_enemy and target_enemy.has_method("request_full_hitboxes"):
-			target_enemy.request_full_hitboxes()
+		if should_raycast:
+			var space_state = get_world_3d().direct_space_state
+			if not _cached_aim_ray_query:
+				_cached_aim_ray_query = PhysicsRayQueryParameters3D.new()
+				_cached_aim_ray_query.collision_mask = 1 | 2 | 8192
+				_cached_aim_ray_query.collide_with_areas = true
+				_cached_aim_ray_query.collide_with_bodies = true
+				_cached_aim_ray_query.hit_from_inside = true
+				_cached_aim_ray_query.exclude = _player_collision_rids
+			_cached_aim_ray_query.from = ray_cast_start
+			_cached_aim_ray_query.to = ray_cast_start + ray_dir * 1000.0
+			var result = space_state.intersect_ray(_cached_aim_ray_query)
+			if result:
+				raw_target_pos = result.position
+				var col = result.get("collider")
+				if col is Area3D:
+					target_hitbox = col
+					if col.has_meta("coarse_aim_proxy_owner"):
+						var proxy_owner = col.get_meta("coarse_aim_proxy_owner")
+						if is_instance_valid(proxy_owner):
+							target_enemy = proxy_owner
+					else:
+						var hz = col.get_node_or_null("HitboxZone") as HitboxZone
+						if hz:
+							target_zone = hz.zone_name
+							target_enemy = hz.get_target() if hz.has_method("get_target") else (hz._enemy if hz._enemy else hz.get("_anchalee"))
+				elif col is Node:
+					var candidate: Node = col
+					while candidate and not candidate.has_method("request_full_hitboxes") and not (candidate is CharacterBody3D and candidate.has_method("take_hit")):
+						candidate = candidate.get_parent()
+					if candidate:
+						target_enemy = candidate
+			true_aim_position = raw_target_pos
+			aim_target_zone = target_zone
+			aim_target_enemy = target_enemy
+			aim_target_hitbox = target_hitbox
+			if target_enemy and target_enemy.has_method("request_full_hitboxes"):
+				target_enemy.request_full_hitboxes()
+		else:
+			raw_target_pos = true_aim_position if true_aim_position != Vector3.ZERO else projected_target
 
 		var spine_pos = global_position + Vector3(0.0, 1.3, 0.0)
 		var depth_lerp_rate = 3.0 / aim_depth_blend_time if aim_depth_blend_time > 0.001 else 50.0
@@ -848,7 +887,7 @@ func _update_aim_target(delta: float) -> void:
 					default_forward_target = to_global(default_player_local)
 
 				# Determine glance target (raw NPC position or default forward — native LookAtModifier3D handles angle limit)
-				var raw_npc_pos = _find_nearby_npc_target()
+				var raw_npc_pos = _find_nearby_npc_target(delta)
 				var destination_target_global = raw_npc_pos if raw_npc_pos != Vector3.ZERO else default_forward_target
 				
 				# Smoothly update glance tracking position: active turn when looking at NPC, gentle exit when returning to forward facing
@@ -1011,7 +1050,7 @@ func _update_aim_debug_visualizer(start: Vector3, end: Vector3, is_active: bool)
 		_aim_debug_mesh.visible = false
 		_aim_debug_marker.visible = false
 
-func _find_nearby_npc_target() -> Vector3:
+func _find_nearby_npc_target(delta: float = 0.016) -> Vector3:
 	if not enable_npc_head_glance:
 		active_glance_npc = null
 		return Vector3.ZERO
@@ -1032,7 +1071,7 @@ func _find_nearby_npc_target() -> Vector3:
 		return Vector3.ZERO
 
 	# Only allow glance when state machine is in clean locomotion/idle states (blocks Grab Fail/Win/Getup, Reload, Get_hit, Takedown, Die, etc.)
-	var sm = get_node_or_null("Statemachine")
+	var sm = _statemachine if is_instance_valid(_statemachine) else get_node_or_null("Statemachine")
 	if sm and sm.current_state:
 		var s_name = sm.current_state.name
 		if s_name not in ["Idle", "Run", "Walk", "Sprint"]:
@@ -1079,14 +1118,27 @@ func _find_nearby_npc_target() -> Vector3:
 			closest_target_node = active_glance_npc
 			closest_npc_pos = current_npc_pos
 			min_dist_sq = dist_sq
-	
+
+	# Throttle full NPC group scan to ~7 Hz (0.15s); keep active target position updated every frame
+	_npc_glance_scan_timer -= delta
+	if _npc_glance_scan_timer > 0.0:
+		active_glance_npc = closest_target_node
+		return closest_npc_pos
+	_npc_glance_scan_timer = 0.15
+
+	# Distance-cull candidates before resolving head nodes or skeleton bones
+	var coarse_pad_dist := max_npc_glance_distance + 1.5
+	var coarse_dist_sq := coarse_pad_dist * coarse_pad_dist
 	for group_name in npc_groups:
 		var nodes = get_tree().get_nodes_in_group(group_name)
 		for node in nodes:
 			if not is_instance_valid(node) or node == self or node == active_glance_npc:
 				continue
 			if node is Node3D:
-				var npc_pos = node.global_position + Vector3(0, 1.5, 0)
+				var approx_pos: Vector3 = (node as Node3D).global_position + Vector3(0, 1.5, 0)
+				if player_head_pos.distance_squared_to(approx_pos) >= minf(min_dist_sq, coarse_dist_sq):
+					continue
+				var npc_pos = approx_pos
 				var exact_head = node.get_node_or_null("Re4Lom Base Rig/rig/Skeleton3D/Head")
 				if exact_head and exact_head is Node3D:
 					npc_pos = exact_head.global_position
@@ -1253,21 +1305,12 @@ func snap_to_aim_instant() -> void:
 	if aim_bone2:
 		aim_bone2.influence = 1.0
 	if anim and anim_playback != "":
+		sync_gun_animation_state()
 		var pb = anim.get(anim_playback)
 		if pb and pb.has_method("travel"):
 			pb.travel("Aim")
-		if gun_controller and gun_controller.current_gun:
-			var g_name = gun_controller.current_gun.get_gun_name()
-			var req_name = "pis"
-			if g_name == "Water pistol":
-				req_name = "pis"
-			elif g_name == "Water shotgun":
-				req_name = "shot"
-			elif g_name == "Water sniper":
-				req_name = "rifle"
-			anim.set("parameters/Main/Aim/BlendTree/Transition/current_state", req_name)
-			anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", req_name)
 		anim.advance(0.0)
+		sync_gun_animation_state()
 	if skeleton and skeleton.has_method("force_update_all_bone_transforms"):
 		skeleton.force_update_all_bone_transforms()
 	_update_aim_target(0.0)
@@ -1354,7 +1397,7 @@ func _physics_process(_delta: float) -> void:
 	if quick_turn_cooldown > 0.0:
 		quick_turn_cooldown -= _delta
 		
-	var sm = get_node_or_null("Statemachine")
+	var sm = _statemachine if is_instance_valid(_statemachine) else get_node_or_null("Statemachine")
 	if sm and sm.current_state:
 		var s_name = sm.current_state.name
 		var is_locomotion = s_name in ["Idle", "Run", "Walk", "Sprint"]
@@ -1396,7 +1439,7 @@ func _physics_process(_delta: float) -> void:
 	
 	# Process footstep sound logic based on animation play position and loaded markers
 	if HP > 0:
-		var statemachine = get_node_or_null("Statemachine")
+		var statemachine = _statemachine if is_instance_valid(_statemachine) else get_node_or_null("Statemachine")
 		if statemachine and statemachine.current_state and statemachine.current_state.name in ["Idle", "Aim", "Run", "Sprint"]:
 			var pb = anim.get(anim_playback)
 			if pb:
@@ -1620,7 +1663,17 @@ func Heal(amount):
 	else:
 		HP +=amount
 		
-func check_if_near_stun():
+func check_if_near_stun(delta: float = -1.0):
+	if delta > 0.0 and is_in_shop == _last_stun_in_shop and nearby_merchant == _last_stun_merchant:
+		_stun_check_timer -= delta
+		if _stun_check_timer > 0.0:
+			return
+		_stun_check_timer = 0.10
+	else:
+		_stun_check_timer = 0.10
+	_last_stun_in_shop = is_in_shop
+	_last_stun_merchant = nearby_merchant
+
 	is_near_stunt = false
 	near_enemy_list.clear()
 	
@@ -1644,7 +1697,7 @@ func check_if_near_stun():
 	
 	var is_near_merchant: bool = is_instance_valid(nearby_merchant) and not is_in_shop
 	
-	var sm_player = get_node_or_null("Statemachine")
+	var sm_player = _statemachine if is_instance_valid(_statemachine) else get_node_or_null("Statemachine")
 	if sm_player and sm_player.current_state and sm_player.current_state.name in ["Takedown", "Grab", "Get_hit", "Die"]:
 		is_near_stunt = false
 		is_near_merchant = false
@@ -1671,24 +1724,23 @@ func check_if_near_stun():
 			if get_tree().root.has_node("GameManager"):
 				lang = GameManager.selected_language
 			
+			var desired_text := ""
 			if is_near_stunt and is_near_merchant:
-				if lang == "th":
-					takedown_prompt_label.text = "กด E ปะแป้ง\nกด F คุย"
-				else:
-					takedown_prompt_label.text = "[E] Takedown\n[F] Talk"
+				desired_text = "กด E ปะแป้ง\nกด F คุย" if lang == "th" else "[E] Takedown\n[F] Talk"
 			elif is_near_merchant:
-				if lang == "th":
-					takedown_prompt_label.text = "กด F คุย"
-				else:
-					takedown_prompt_label.text = "[F] Talk"
+				desired_text = "กด F คุย" if lang == "th" else "[F] Talk"
 			else:
-				if lang == "th":
-					takedown_prompt_label.text = "กด E ปะแป้ง"
-				else:
-					takedown_prompt_label.text = "[E] Takedown"
-			takedown_prompt_label.visible = true
+				desired_text = "กด E ปะแป้ง" if lang == "th" else "[E] Takedown"
+			if desired_text != _last_prompt_text:
+				takedown_prompt_label.text = desired_text
+				_last_prompt_text = desired_text
+			if not _last_prompt_visible or not takedown_prompt_label.visible:
+				takedown_prompt_label.visible = true
+				_last_prompt_visible = true
 		else:
-			takedown_prompt_label.visible = false
+			if _last_prompt_visible or takedown_prompt_label.visible:
+				takedown_prompt_label.visible = false
+				_last_prompt_visible = false
 
 func aim_bone_on(value):
 	aim_bone.active = value
@@ -1901,8 +1953,50 @@ func _setup_idle_turn_blending() -> void:
 	if qt_sm:
 		_apply_blend_trees_to_sm(qt_sm, true)
 
+	_configure_aim_shot_oneshot(main_state)
+
 	sync_gun_animation_state()
 	anim.advance(0.0)
+
+
+func _configure_aim_shot_oneshot(main_state: AnimationNodeStateMachine) -> void:
+	if not anim or not main_state:
+		return
+
+	# 1. Copy ORG-shoulder.L/R position_3d tracks from gun_aim/pis_aim into gun_aim/shot
+	# so AnimationNodeOneShot (MIX_MODE_BLEND) does not snap shoulders to rest pose and teleport back on end.
+	var anim_player := anim.get_node_or_null(anim.anim_player) as AnimationPlayer
+	if anim_player and anim_player.has_animation("gun_aim/pis_aim") and anim_player.has_animation("gun_aim/shot"):
+		var pis_aim_anim: Animation = anim_player.get_animation("gun_aim/pis_aim")
+		var shot_anim: Animation = anim_player.get_animation("gun_aim/shot")
+		if pis_aim_anim and shot_anim:
+			for shoulder_path in [NodePath("rig/Skeleton3D:ORG-shoulder.L"), NodePath("rig/Skeleton3D:ORG-shoulder.R")]:
+				if shot_anim.find_track(shoulder_path, Animation.TYPE_POSITION_3D) == -1:
+					var src_idx: int = pis_aim_anim.find_track(shoulder_path, Animation.TYPE_POSITION_3D)
+					if src_idx != -1 and pis_aim_anim.track_get_key_count(src_idx) > 0:
+						var pos_val: Vector3 = pis_aim_anim.position_track_interpolate(src_idx, 0.0)
+						var dst_idx: int = shot_anim.add_track(Animation.TYPE_POSITION_3D)
+						shot_anim.track_set_path(dst_idx, shoulder_path)
+						shot_anim.track_set_interpolation_type(dst_idx, Animation.INTERPOLATION_LINEAR)
+						shot_anim.position_track_insert_key(dst_idx, 0.0, pos_val)
+
+	# 2. Configure native AnimationNodeOneShot smooth fade-in / ease-out fade-out
+	var aim_sm := main_state.get_node("Aim") as AnimationNodeStateMachine
+	if not aim_sm or not aim_sm.has_node("BlendTree"):
+		return
+	var blend_tree := aim_sm.get_node("BlendTree") as AnimationNodeBlendTree
+	if not blend_tree or not blend_tree.has_node("OneShot"):
+		return
+	var oneshot := blend_tree.get_node("OneShot") as AnimationNodeOneShot
+	if not oneshot:
+		return
+
+	oneshot.fadein_time = 0.03
+	oneshot.fadeout_time = 0.10
+	var fadeout_curve := Curve.new()
+	fadeout_curve.add_point(Vector2(0.0, 0.0), 0.0, 0.0)
+	fadeout_curve.add_point(Vector2(1.0, 1.0), 2.0, 0.0)
+	oneshot.fadeout_curve = fadeout_curve
 
 
 func _apply_blend_trees_to_sm(sm: AnimationNodeStateMachine, is_qt: bool = false) -> void:
@@ -2352,6 +2446,31 @@ func _on_gun_switched(_gun: Gun = null, _index: int = 0) -> void:
 	sync_gun_animation_state()
 
 
+var _aim_transition_node: AnimationNodeTransition = null
+var _default_aim_transition_xfade: float = 0.2
+
+func _get_aim_transition_node() -> AnimationNodeTransition:
+	if _aim_transition_node != null:
+		return _aim_transition_node
+	if not anim or not anim.tree_root:
+		return null
+	var root_sm = anim.tree_root as AnimationNodeStateMachine
+	if not root_sm or not root_sm.has_node("Main"):
+		return null
+	var main_sm = root_sm.get_node("Main") as AnimationNodeStateMachine
+	if not main_sm or not main_sm.has_node("Aim"):
+		return null
+	var aim_sm = main_sm.get_node("Aim") as AnimationNodeStateMachine
+	if not aim_sm or not aim_sm.has_node("BlendTree"):
+		return null
+	var aim_bt = aim_sm.get_node("BlendTree") as AnimationNodeBlendTree
+	if not aim_bt or not aim_bt.has_node("Transition"):
+		return null
+	_aim_transition_node = aim_bt.get_node("Transition") as AnimationNodeTransition
+	if _aim_transition_node:
+		_default_aim_transition_xfade = _aim_transition_node.xfade_time
+	return _aim_transition_node
+
 func sync_gun_animation_state() -> void:
 	if not anim or not gun_controller or not gun_controller.current_gun:
 		return
@@ -2374,17 +2493,31 @@ func sync_gun_animation_state() -> void:
 	anim.set("parameters/Main/QT/conditions/pis", is_pis)
 	anim.set("parameters/Main/QT/conditions/shot", not is_pis)
 	
-	# Aim transition
+	var main_pb = anim.get("parameters/Main/playback")
+	var cur_main = String(main_pb.get_current_node()) if main_pb else ""
+	
+	# Aim transition (only request when weapon changes so active OneShot recoil is not reset every frame)
 	var aim_req = "pis" if is_pis else ("shot" if is_shot else "rifle")
-	anim.set("parameters/Main/Aim/BlendTree/Transition/current_state", aim_req)
-	anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", aim_req)
+	var cur_aim_state = str(anim.get("parameters/Main/Aim/BlendTree/Transition/current_state"))
+	var pending_aim_req = str(anim.get("parameters/Main/Aim/BlendTree/Transition/transition_request"))
+	var aim_tr = _get_aim_transition_node()
+	if cur_main != "Aim" and aim_tr and aim_tr.xfade_time != 0.0:
+		aim_tr.xfade_time = 0.0
+	if cur_aim_state != aim_req:
+		if cur_main != "Aim" and not is_pis:
+			anim.set("parameters/Main/Aim/BlendTree/OneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+		if pending_aim_req != aim_req:
+			anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", aim_req)
+	else:
+		if pending_aim_req != "" and pending_aim_req != aim_req:
+			anim.set("parameters/Main/Aim/BlendTree/Transition/transition_request", "")
+			pending_aim_req = ""
+		if aim_tr and cur_main == "Aim" and pending_aim_req == "" and aim_tr.xfade_time != _default_aim_transition_xfade:
+			aim_tr.xfade_time = _default_aim_transition_xfade
 	
 	# Verify active sub-state machine matches equipped weapon
-	var main_pb = anim.get("parameters/Main/playback")
 	if not main_pb:
 		return
-		
-	var cur_main = String(main_pb.get_current_node())
 	match cur_main:
 		"Idle":
 			var idle_pb = anim.get("parameters/Main/Idle/playback")

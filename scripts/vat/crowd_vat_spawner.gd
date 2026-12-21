@@ -257,6 +257,13 @@ const VAT_SHADOW_SHADER := preload("res://shaders/crowd_vat_shadow.gdshader")
 		keep_front_row_outline = val
 		if is_inside_tree() and is_node_ready():
 			call("_sync_lod_uniforms_only")
+@export var detach_outline_beyond_active_distance: bool = true ## Detach outline next_pass completely when spawner's closest member exceeds outline_active_distance (saves a full 2nd render pass on mid/far spawners)
+@export var enable_vat_mesh_lod: bool = true ## Automatically generate and use Godot native C++ Mesh LODs for VAT crowd bodies, gun props, and shadow proxies
+@export_range(0.1, 4.0, 0.05) var vat_lod_bias: float = 0.6: ## Lower values transition distant VAT crowds to lower-poly LODs sooner
+	set(val):
+		vat_lod_bias = val
+		if is_inside_tree() and is_node_ready():
+			call("_apply_vat_lod_bias")
 @export var keep_front_row_shadow: bool = true: ## Keep shadows enabled up to max_render_distance for the front row facing the camera
 	set(val):
 		keep_front_row_shadow = val
@@ -303,7 +310,7 @@ const VAT_SHADOW_SHADER := preload("res://shaders/crowd_vat_shadow.gdshader")
 			_cull_initialized = false
 @export_range(2.0, 12.0, 0.5) var occlusion_cell_size: float = 4.0 ## Local XZ grid cell size (meters) for grouping wall-occlusion raycasts
 @export_flags_3d_physics var occlusion_raycast_mask: int = 1 ## Physics layers treated as solid visual occluders (static buildings/walls)
-@export_range(0.02, 0.5, 0.01) var occlusion_check_interval: float = 0.04 ## Minimum seconds between camera occlusion checks while camera moves/turns
+@export_range(0.02, 0.5, 0.01) var occlusion_check_interval: float = 0.10 ## Minimum seconds between camera occlusion checks while camera moves/turns
 
 @export_group("Balloon Pop Animation")
 @export var enable_balloon_pop_in: bool = true ## Pop crowd members in with a playful balloon inflation animation when entering max_render_distance
@@ -379,6 +386,7 @@ var _vat_clock: float = 0.0
 static var _shared_vat_clock: float = 0.0
 static var _shared_vat_clock_frame: int = -1
 static var _synced_vat_mat_ids: Dictionary = {}
+static var _vat_lod_mesh_cache: Dictionary = {} # int(src_mesh_instance_id) -> ArrayMesh with generated LODs
 var _active_vat_actions: Array[Dictionary] = []
 
 var _shot_timer: float = 0.0
@@ -390,6 +398,7 @@ var _specialists_active: bool = true
 var _hitboxes_within_dist: bool = true
 var _shadows_active: bool = true
 var _outlines_active: bool = true
+var _outlines_lod_initialized: bool = false
 var _within_render_dist: bool = true
 var _cached_next_passes: Dictionary = {} # ShaderMaterial -> Material
 var _shadow_proxy_container: Node3D = null
@@ -417,6 +426,8 @@ var _startup_recheck_done: bool = false
 var _last_cull_cam_pos: Vector3 = Vector3(1e9, 1e9, 1e9)
 var _last_cull_cam_fwd: Vector3 = Vector3.ZERO
 var _self_physics_rids: Array[RID] = []
+var _cached_occlusion_ray_query: PhysicsRayQueryParameters3D = null
+var _active_hit_count: int = 0
 
 # Object pools
 var _pool_container: Node3D = null
@@ -443,6 +454,9 @@ func _ready() -> void:
 		if not child_entered_tree.is_connected(_on_editor_child_entered):
 			child_entered_tree.connect(_on_editor_child_entered)
 	else:
+		# Stagger periodic LOD and occlusion timers across spawners so all 9 don't fire on the same frame
+		_lod_check_timer = randf_range(0.0, 0.15)
+		_cull_timer = randf_range(0.0, maxf(occlusion_check_interval, 0.02))
 		_init_pools()
 		if recheck_ground_collision_on_start and (enable_ground_snapping or enable_collision_check) and not _startup_recheck_done:
 			_schedule_startup_ground_collision_recheck()
@@ -469,6 +483,7 @@ func _exit_tree() -> void:
 	_restore_cached_next_passes()
 	_active_vat_actions.clear()
 	_pending_hides.clear()
+	_active_hit_count = 0
 	for v in _vat_variants:
 		if not v.is_empty() and v.has("hits"):
 			(v["hits"] as Dictionary).clear()
@@ -574,6 +589,66 @@ func _process(delta: float) -> void:
 			_trigger_vat_balloon_throw()
 
 
+func _get_lod_enabled_vat_mesh(src_mesh: Mesh) -> Mesh:
+	if not enable_vat_mesh_lod or Engine.is_editor_hint() or not (src_mesh is ArrayMesh):
+		return src_mesh
+	var arr_mesh := src_mesh as ArrayMesh
+	if arr_mesh.get_surface_count() == 0:
+		return src_mesh
+	var key := arr_mesh.get_instance_id()
+	if _vat_lod_mesh_cache.has(key):
+		var cached: Variant = _vat_lod_mesh_cache[key]
+		if is_instance_valid(cached):
+			return cached as Mesh
+
+	# Native Godot C++ ImporterMesh.generate_lods() simplifies index buffers only,
+	# preserving the original vertex buffer and UV2.x vertex indices required by the VAT shader.
+	var imp := ImporterMesh.from_mesh(arr_mesh)
+	if not imp or imp.get_surface_count() == 0:
+		return src_mesh
+	if imp.get_surface_lod_count(0) > 0:
+		_vat_lod_mesh_cache[key] = arr_mesh
+		return arr_mesh
+	imp.generate_lods(deg_to_rad(60.0), deg_to_rad(60.0), [])
+	var lod_mesh: ArrayMesh = imp.get_mesh()
+	if lod_mesh and lod_mesh.get_surface_count() > 0:
+		lod_mesh.custom_aabb = arr_mesh.custom_aabb if arr_mesh.custom_aabb.size != Vector3.ZERO else arr_mesh.get_aabb()
+		_vat_lod_mesh_cache[key] = lod_mesh
+		return lod_mesh
+	return src_mesh
+
+
+func _ensure_unique_runtime_materials() -> void:
+	if Engine.is_editor_hint():
+		return
+	for mm_inst in _all_vat_mm_instances():
+		var mat := mm_inst.material_override as ShaderMaterial
+		if not mat or mat.has_meta("_vat_spawner_unique"):
+			continue
+		var dup := mat.duplicate(false) as ShaderMaterial
+		if dup:
+			dup.set_meta("_vat_spawner_unique", true)
+			if dup.next_pass is ShaderMaterial:
+				var np_dup := (dup.next_pass as ShaderMaterial).duplicate(false) as ShaderMaterial
+				if np_dup:
+					dup.next_pass = np_dup
+			mm_inst.material_override = dup
+			if dup.next_pass != null:
+				_cached_next_passes[dup] = dup.next_pass
+
+
+func _apply_vat_lod_bias() -> void:
+	var bias := clampf(vat_lod_bias, 0.1, 4.0)
+	var shadow_bias := maxf(bias * 0.5, 0.1)
+	for mm_inst in _all_vat_mm_instances():
+		mm_inst.lod_bias = bias
+	for v in _vat_variants:
+		if not v.is_empty():
+			var shadow_mm := v.get("shadow_mm_inst") as MultiMeshInstance3D
+			if is_instance_valid(shadow_mm):
+				shadow_mm.lod_bias = shadow_bias
+
+
 func _load_mesh_if_exists(path: String) -> Mesh:
 	if path != "" and ResourceLoader.exists(path):
 		return load(path) as Mesh
@@ -613,6 +688,8 @@ func _rebuild_crowd() -> void:
 		var vat_mesh: Mesh = variant_configs[v_idx]["mesh"]
 		if not vat_mesh and mm_inst and mm_inst.multimesh:
 			vat_mesh = mm_inst.multimesh.mesh
+		if vat_mesh:
+			vat_mesh = _get_lod_enabled_vat_mesh(vat_mesh)
 		var meta := _load_json_dict(variant_configs[v_idx]["meta_path"]) if mm_inst else {}
 		var clips: Dictionary = meta.get("clips", {}) if not meta.is_empty() else {}
 		var empty_xforms: Array[Transform3D] = []
@@ -641,6 +718,8 @@ func _rebuild_crowd() -> void:
 	var prop_mesh := _load_mesh_if_exists(gun_prop_vat_mesh_path)
 	if not prop_mesh and prop_mm_inst and prop_mm_inst.multimesh:
 		prop_mesh = prop_mm_inst.multimesh.mesh
+	if prop_mesh:
+		prop_mesh = _get_lod_enabled_vat_mesh(prop_mesh)
 	var prop_meta := _load_json_dict(gun_prop_vat_meta_path) if prop_mm_inst else {}
 	var prop_clips: Dictionary = prop_meta.get("clips", {}) if not prop_meta.is_empty() else {}
 	_gun_prop_variant = {
@@ -658,6 +737,8 @@ func _rebuild_crowd() -> void:
 		return
 
 	_restore_cached_next_passes()
+	_ensure_unique_runtime_materials()
+	_outlines_lod_initialized = false
 	_sync_shader_params()
 
 	var layout_rng := RandomNumberGenerator.new()
@@ -1185,6 +1266,7 @@ func _populate_specialist_vat_multimesh(v_idx: int, slots: Array[Dictionary], co
 func _clear_preview() -> void:
 	_reset_active_vat_actions()
 	_active_pop_count = 0
+	_active_hit_count = 0
 	_pop_initialized = false
 	_cull_initialized = false
 	_has_visible_pop_members = false
@@ -1332,6 +1414,7 @@ func _apply_render_distance() -> void:
 			if is_instance_valid(shadow_mm):
 				shadow_mm.visibility_range_end = vis_end
 				shadow_mm.visibility_range_end_margin = 5.0
+	_apply_vat_lod_bias()
 
 
 func _apply_vat_shadow_state() -> void:
@@ -1765,11 +1848,13 @@ func _update_camera_occlusion_culling(force: bool = false) -> void:
 	if enable_wall_occlusion_culling and occlusion_raycast_mask != 0 and get_world_3d():
 		space_state = get_world_3d().direct_space_state
 		if space_state:
-			ray_query = PhysicsRayQueryParameters3D.new()
+			if not _cached_occlusion_ray_query:
+				_cached_occlusion_ray_query = PhysicsRayQueryParameters3D.new()
+				_cached_occlusion_ray_query.collide_with_areas = false
+				_cached_occlusion_ray_query.collide_with_bodies = true
+				_cached_occlusion_ray_query.hit_from_inside = false
+			ray_query = _cached_occlusion_ray_query
 			ray_query.collision_mask = occlusion_raycast_mask
-			ray_query.collide_with_areas = false
-			ray_query.collide_with_bodies = true
-			ray_query.hit_from_inside = false
 			ray_query.exclude = _self_physics_rids
 
 	for cell in _occlusion_cells:
@@ -2052,10 +2137,11 @@ func _update_specialist_lod() -> void:
 			_last_lod_ref_pos = Vector3(1e9, 1e9, 1e9)
 			_last_front_cam_pos = Vector3(1e9, 1e9, 1e9)
 
-	var outline_cutoff := max_render_distance if keep_front_row_outline else outline_active_distance
-	var new_outlines := dist_to_edge <= (outline_cutoff + 2.0)
+	var outline_cutoff := outline_active_distance if detach_outline_beyond_active_distance else (max_render_distance if keep_front_row_outline else outline_active_distance)
+	var new_outlines := (not _is_spawner_fully_culled()) and (dist_to_edge <= (outline_cutoff + 2.0))
 	var outlines_enabled_now := false
-	if new_outlines != _outlines_active:
+	if not _outlines_lod_initialized or new_outlines != _outlines_active:
+		_outlines_lod_initialized = true
 		_outlines_active = new_outlines
 		for mm_inst in _all_vat_mm_instances():
 			if mm_inst.material_override is ShaderMaterial:
@@ -2103,9 +2189,11 @@ func _sync_all_vat_clocks(force: bool = false) -> void:
 			continue
 		_set_mm_vat_clock(v.get("mm_inst"), force)
 		if _shadows_active:
-			var sm := v.get("shadow_mat") as ShaderMaterial
-			if sm:
-				sm.set_shader_parameter("vat_time_override", _vat_clock)
+			var shadow_mm := v.get("shadow_mm_inst") as MultiMeshInstance3D
+			if is_instance_valid(shadow_mm) and shadow_mm.visible:
+				var sm := v.get("shadow_mat") as ShaderMaterial
+				if sm:
+					sm.set_shader_parameter("vat_time_override", _vat_clock)
 	if not _gun_prop_variant.is_empty():
 		_set_mm_vat_clock(_gun_prop_variant.get("mm_inst"), force)
 
@@ -2875,7 +2963,8 @@ func trigger_hit(instance_idx: int, world_hit_dir: Vector3, local_hit_pos: Vecto
 	var x_norm := clampf(local_hit_pos.x * 0.5 + 0.5, 0.0, 1.0)
 	var new_decay := 1.0
 
-	if hits_dict.has(instance_idx):
+	var was_new := not hits_dict.has(instance_idx)
+	if not was_new:
 		var prev: Dictionary = hits_dict[instance_idx]
 		if float(prev["decay"]) > 0.05:
 			new_decay = minf(float(prev["decay"]) + 0.35, 2.5)
@@ -2888,6 +2977,8 @@ func trigger_hit(instance_idx: int, world_hit_dir: Vector3, local_hit_pos: Vecto
 		"y_norm": y_norm,
 		"x_norm": x_norm,
 	}
+	if was_new:
+		_active_hit_count += 1
 	var hit_col := Color(new_decay, angle_norm, y_norm, x_norm)
 	mm.set_instance_color(instance_idx, hit_col)
 	if variant_id == 3 and _gun_prop_variant.get("active", false):
@@ -2911,9 +3002,12 @@ func _step_vat_hit_dict(hits_dict: Dictionary, mm: MultiMesh, step: float, mirro
 			finished.append(idx)
 	for idx in finished:
 		hits_dict.erase(idx)
+	_active_hit_count = maxi(_active_hit_count - finished.size(), 0)
 
 
 func _update_hit_reactions(delta: float) -> void:
+	if _active_hit_count <= 0:
+		return
 	var step := delta / maxf(hit_reaction_duration, 0.05)
 	var prop_mm: MultiMesh = _gun_prop_variant.get("mm") if _gun_prop_variant.get("active", false) else null
 	for v_idx in range(_vat_variants.size()):

@@ -242,6 +242,7 @@ lane_left = NodePath("../../RP_003/pF1_nF1")
 [node name="4way_2x2" parent="." unique_id=326191428 instance=ExtResource("5_cpat4")]
 
 [node name="4way_2x2" parent="4way_2x2" index="0" unique_id=401754759]
+layers = 1025
 surface_material_override/0 = ExtResource("3")
 
 [node name="StaticBody3D" type="StaticBody3D" parent="4way_2x2/4way_2x2" index="0" unique_id=762654818]

@@ -75,6 +75,7 @@ var _current_bob_weight: float = 0.0
 @export_group("Procedural Shoulder Recoil")
 @export var enable_shoulder_recoil: bool = true
 @export var shoulder_recoil_multiplier: float = 1.0
+@export_range(0.0, 1.5, 0.05) var left_shoulder_recoil_scale: float = 1.0
 @export var shoulder_kick_z: float = 0.08
 @export var shoulder_kick_pitch: float = 0.12
 @export var shoulder_recoil_recovery_speed: float = 14.0
@@ -554,6 +555,7 @@ func _process_modification() -> void:
 		var shift_z = 0.0
 		var shake_pos = Vector3.ZERO
 		var shake_rot = Vector3.ZERO
+		var recoil_scale = 1.0
 		if bone_name.ends_with(".L"):
 			if current_tilt_z < 0.0:
 				shift_x = -current_tilt_z * left_arm_inward_x_offset
@@ -562,6 +564,7 @@ func _process_modification() -> void:
 			shift_z = -current_tilt_x * left_arm_extra_z_offset
 			shake_pos = sp_pos_l
 			shake_rot = sp_rot_l
+			recoil_scale = left_shoulder_recoil_scale
 		elif bone_name.ends_with(".R"):
 			if current_tilt_z > 0.0:
 				shift_x = -current_tilt_z * right_arm_inward_x_offset
@@ -570,11 +573,12 @@ func _process_modification() -> void:
 			shift_z = -current_tilt_x * right_arm_extra_z_offset
 			shake_pos = sp_pos_r
 			shake_rot = sp_rot_r
-			
-			# Add procedural shoulder recoil (-Z backward knockback & pitch rotation)
-			shift_z -= shoulder_recoil_pos.z
+
+		# Add procedural shoulder recoil to both arms (-Z backward knockback & upward -X pitch climb)
+		if recoil_scale > 0.0:
+			shift_z -= shoulder_recoil_pos.z * recoil_scale
 			if abs(shoulder_recoil_rot.x) > 0.0001:
-				var recoil_basis = Basis.from_euler(Vector3(shoulder_recoil_rot.x, 0.0, 0.0))
+				var recoil_basis = Basis.from_euler(Vector3(-shoulder_recoil_rot.x * recoil_scale, 0.0, 0.0))
 				pose.basis = (recoil_basis * pose.basis).orthonormalized()
 
 		# Apply organic arm aim breathing sway to shoulder bones
