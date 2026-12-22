@@ -115,7 +115,8 @@ func fire_sniper_super_shot():
 				hit_vfx.look_at(hit_vfx.global_position + normal, up_dir)
 				hit_vfx.position += hit_vfx.global_transform.basis * impact_offset
 				hit_vfx.scale = impact_scale
-				_trigger_vfx_node(hit_vfx, impact_animation_name, is_crit, is_weakpoint)
+				hit_vfx.reset_physics_interpolation()
+				_trigger_vfx_node(hit_vfx, impact_animation_name, is_crit, is_weakpoint, ray_dir)
 				tree_vfx.create_timer(3.0, false).timeout.connect(func():
 					if is_instance_valid(hit_vfx):
 						hit_vfx.visible = false

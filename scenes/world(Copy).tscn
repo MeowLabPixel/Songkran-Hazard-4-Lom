@@ -1136,6 +1136,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG5" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=263697428]
@@ -1155,6 +1156,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG8" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=1427685380]
@@ -1175,6 +1177,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG6" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=401611731]
@@ -1195,6 +1198,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG7" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=420218163]
@@ -1214,6 +1218,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG11" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=1288674838]
@@ -1234,6 +1239,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG13" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=1271599445]
@@ -1254,6 +1260,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG14" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=758669121]
@@ -1274,6 +1281,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG12" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=2000137427]
@@ -1293,6 +1301,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG2" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=969651846]
@@ -1312,6 +1321,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG3" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=2096519057]
@@ -1332,6 +1342,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG4" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=754179509]
@@ -1351,6 +1362,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG9" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=542305054]
@@ -1370,6 +1382,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="BuildingPathPCG10" type="Path3D" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=2094808836]
@@ -1390,6 +1403,7 @@ occluder_wall_inset = 0.1
 occluder_back_inset = 0.5
 extra_cull_margin = 3.0
 occluder_size_scale = 0.75
+enable_distance_fade = false
 metadata/_custom_type_script = "uid://bbp0hlmv8bh6m"
 
 [node name="ITF_Tower2" parent="NavigationRegion3D/NEW_Main_Layout" unique_id=286484564 instance=ExtResource("45_ev515")]

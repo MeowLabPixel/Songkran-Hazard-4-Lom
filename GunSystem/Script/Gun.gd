@@ -463,14 +463,19 @@ func _resolve_pellet_hit(cast_data: Dictionary, custom_damage: float = -1.0, is_
 			# Apply custom offset (local to the hit orientation) and scale
 			hit_vfx.position += hit_vfx.global_transform.basis * impact_offset
 			hit_vfx.scale = impact_scale
+			hit_vfx.reset_physics_interpolation()
 			
-			_trigger_vfx_node(hit_vfx, impact_animation_name, is_crit, is_weakpoint)
+			var shot_dir: Vector3 = (result.position - start_pos).normalized() if start_pos.distance_squared_to(result.position) > 0.0001 else Vector3.ZERO
+			_trigger_vfx_node(hit_vfx, impact_animation_name, is_crit, is_weakpoint, shot_dir)
 			_schedule_pooled_vfx_hide(hit_vfx, 3.0)
 
-func _trigger_vfx_node(vfx_node: Node, anim_name: String = "", is_crit: bool = false, is_weakpoint: bool = false) -> void:
+func _trigger_vfx_node(vfx_node: Node, anim_name: String = "", is_crit: bool = false, is_weakpoint: bool = false, shot_dir: Vector3 = Vector3.ZERO) -> void:
 	if not vfx_node:
 		return
 	
+	if vfx_node is VFXWaterSplatter:
+		(vfx_node as VFXWaterSplatter).play(true, is_crit, is_weakpoint, shot_dir)
+		return
 	if vfx_node.has_method("play"):
 		vfx_node.play(true, is_crit, is_weakpoint)
 		return

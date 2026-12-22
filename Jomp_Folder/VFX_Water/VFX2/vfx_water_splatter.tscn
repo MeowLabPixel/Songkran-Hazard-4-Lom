@@ -4,6 +4,7 @@
 [ext_resource type="Shader" uid="uid://c6psxsl3p763s" path="res://Jomp_Folder/VFX_Water/BinbunVFXs/beam_vfx/src/shader/beam_flare.gdshader" id="1_yg2ox"]
 [ext_resource type="Material" uid="uid://c1450jd25lw5i" path="res://Jomp_Folder/VFX_Water/Water_Mat.tres" id="2_yg2ox"]
 [ext_resource type="PackedScene" uid="uid://c8pfscwl6fp01" path="res://Jomp_Folder/VFX_Water/VFX2/hit_core_crit.tscn" id="3_g5e5h"]
+[ext_resource type="Material" uid="uid://cxpigx1q6n7km" path="res://Jomp_Folder/VFX_Water/VFX2/metaballic_water_splash_mat.tres" id="4_b4c6n"]
 [ext_resource type="PackedScene" uid="uid://fkx65jqq5jyi" path="res://Jomp_Folder/VFX_Water/VFX2/wind.tscn" id="4_w5n0h"]
 [ext_resource type="Shader" uid="uid://c8i3l0mtrynhp" path="res://assets/BinbunVFX_Vol2/StylizedHitFX/shader/flare.gdshader" id="5_ente7"]
 [ext_resource type="Shader" uid="uid://cr146acufc0cf" path="res://Jomp_Folder/VFX_Water/BinbunVFXs/beam_vfx/src/shader/beam_flare_particle.gdshader" id="6_flare_particle"]
@@ -175,8 +176,8 @@ initial_velocity_min = 7.0
 initial_velocity_max = 8.0
 gravity = Vector3(0, -15, 0)
 attractor_interaction_enabled = false
-scale_min = 2.0
-scale_max = 2.5
+scale_min = 1.5
+scale_max = 2.0
 scale_curve = SubResource("CurveTexture_b4c6n")
 turbulence_noise_strength = 0.19
 turbulence_noise_scale = 0.0
@@ -341,6 +342,67 @@ alpha_curve = SubResource("CurveTexture_up7bl")
 size = Vector2(0.4, 0.8)
 center_offset = Vector3(0, 0.1, 0)
 
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_up7bl"]
+emission_shape_offset = Vector3(0, 0, -0.05)
+emission_shape = 1
+emission_sphere_radius = 0.08
+direction = Vector3(0, 5, -1)
+spread = 15.0
+flatness = 0.36
+initial_velocity_min = 2.5
+initial_velocity_max = 3.0
+gravity = Vector3(0, -7, 0)
+damping_min = 3.0000002
+damping_max = 3.5000002
+scale_min = 0.39999998
+scale_max = 0.79999995
+
+[sub_resource type="QuadMesh" id="QuadMesh_hwb4w"]
+
+[sub_resource type="Gradient" id="Gradient_w71do"]
+offsets = PackedFloat32Array(0, 0.32843137, 0.7970588, 1)
+colors = PackedColorArray(0.951725, 0.9798837, 0.97855854, 0.032571167, 0.41960785, 0.75686276, 0.7411765, 0.5882353, 1, 1, 1, 0, 0.76832175, 0.25884947, 0.5845123, 0.58431375)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_eaj2a"]
+gradient = SubResource("Gradient_w71do")
+fill_from = Vector2(1, 1)
+fill_to = Vector2(0, 0)
+repeat = 2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_b4c6n"]
+render_priority = 1
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1.4586968, 1.4586968, 1.4586968, 0.5882353)
+grow = true
+grow_amount = 0.002
+stencil_mode = 3
+stencil_flags = 1
+stencil_compare = 5
+stencil_reference = 21
+metadata/_stencil_owned = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_r7hsr"]
+next_pass = SubResource("StandardMaterial3D_b4c6n")
+transparency = 1
+diffuse_mode = 3
+specular_mode = 1
+albedo_color = Color(2.1168277, 2.1168277, 2.1168277, 0.39215687)
+albedo_texture = SubResource("GradientTexture2D_eaj2a")
+metallic_specular = 1.0
+roughness = 0.1
+clearcoat_roughness = 1.0
+uv1_triplanar = true
+uv1_triplanar_sharpness = 5.0
+uv1_world_triplanar = true
+texture_filter = 1
+disable_receive_shadows = true
+stencil_mode = 1
+stencil_flags = 2
+stencil_reference = 21
+stencil_color = Color(1.4586968, 1.4586968, 1.4586968, 0.5882353)
+stencil_outline_thickness = 0.002
+
 [sub_resource type="Curve" id="Curve_b4c6n"]
 
 [sub_resource type="Curve" id="Curve_3q5o7"]
@@ -356,7 +418,7 @@ curve_y = SubResource("Curve_3q5o7")
 curve_z = SubResource("Curve_o6r15")
 
 [sub_resource type="Curve" id="Curve_am3wy"]
-_data = [Vector2(0, 0), 0.0, 7.7099075, 0, 0, Vector2(0.15949367, 1), -1.2791698, -1.2791698, 0, 0, Vector2(1, 0.5), 0.61871237, 0.0, 0, 0]
+_data = [Vector2(0, 0), 0.0, 7.7099075, 0, 0, Vector2(0.15949367, 1), -1.2791698, -1.2791698, 0, 0, Vector2(0.9986842, 0.60459185), 0.61871237, 0.0, 0, 0]
 point_count = 3
 
 [sub_resource type="CurveTexture" id="CurveTexture_ce7vx"]
@@ -414,9 +476,9 @@ shader_parameter/noise_texture = SubResource("NoiseTexture2D_splash1")
 shader_parameter/noise_twist = 0.0
 shader_parameter/scroll_speed = Vector2(0, 2)
 shader_parameter/beam_length = 4.0
-shader_parameter/secondary_color = Color(0.5845778, 0.8850181, 0.97916895, 0.3764706)
-shader_parameter/tertiary_color = Color(1, 1, 1, 1)
-shader_parameter/emission = 1.43
+shader_parameter/secondary_color = Color(0.81960785, 0.99607843, 1, 0.3764706)
+shader_parameter/tertiary_color = Color(0.81960785, 0.99607843, 1, 0.3764706)
+shader_parameter/emission = 0.999999977648
 shader_parameter/is_tertiary = true
 shader_parameter/mesh_scale = Vector3(1, -1, -1)
 shader_parameter/offset_y = 1.2
@@ -435,8 +497,8 @@ shader_parameter/edge_softness_start = 0.42
 shader_parameter/edge_softness_end = 0.42
 shader_parameter/edge_softness_time_start = 0.11
 shader_parameter/edge_softness_time_end = 0.67
-shader_parameter/open_amount = 1.0
-shader_parameter/speed_scale = 1.0
+shader_parameter/open_amount = 0.999999977648
+shader_parameter/speed_scale = 0.999999977648
 shader_parameter/edge_softness = 0.5
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_splash1"]
@@ -445,6 +507,7 @@ flip_faces = true
 top_radius = 0.13
 bottom_radius = 1.005
 height = 2.1
+radial_segments = 8
 cap_bottom = false
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_splash2"]
@@ -456,9 +519,9 @@ shader_parameter/noise_texture = SubResource("NoiseTexture2D_splash2")
 shader_parameter/noise_twist = 3.0
 shader_parameter/scroll_speed = Vector2(0, 2)
 shader_parameter/beam_length = 4.0
-shader_parameter/secondary_color = Color(0, 0.48704672, 1, 1)
-shader_parameter/tertiary_color = Color(0.18958849, 0.81428045, 1, 0.3764706)
-shader_parameter/emission = 1.2
+shader_parameter/secondary_color = Color(0.81960785, 0.99607843, 1, 0.3764706)
+shader_parameter/tertiary_color = Color(0.81960785, 0.99607843, 1, 0.3764706)
+shader_parameter/emission = 0.999999977648
 shader_parameter/is_tertiary = false
 shader_parameter/mesh_scale = Vector3(1, -1, -1)
 shader_parameter/offset_y = 0.743
@@ -487,6 +550,7 @@ flip_faces = true
 top_radius = 0.15
 bottom_radius = 0.0
 height = 1.1
+radial_segments = 8
 cap_bottom = false
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_lvs6b"]
@@ -496,9 +560,9 @@ shader_parameter/noise_texture = SubResource("NoiseTexture2D_splash1")
 shader_parameter/noise_twist = 0.0
 shader_parameter/scroll_speed = Vector2(0, 1)
 shader_parameter/beam_length = 4.0
-shader_parameter/secondary_color = Color(0.81041145, 0.95494926, 1, 0.3764706)
-shader_parameter/tertiary_color = Color(0.24220061, 0.6105753, 1, 1)
-shader_parameter/emission = 1.28
+shader_parameter/secondary_color = Color(0.81960785, 0.99607843, 1, 0.3764706)
+shader_parameter/tertiary_color = Color(0.81960785, 0.99607843, 1, 0.3764706)
+shader_parameter/emission = 0.999999977648
 shader_parameter/is_tertiary = true
 shader_parameter/mesh_scale = Vector3(1.2, -0.945, -1.2)
 shader_parameter/offset_y = 0.224
@@ -526,6 +590,8 @@ material = SubResource("ShaderMaterial_lvs6b")
 flip_faces = true
 radius = 0.87
 height = 0.35
+radial_segments = 24
+rings = 4
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_8srmi"]
 emission_shape_offset = Vector3(0, 0, -0.5)
@@ -877,10 +943,12 @@ cast_shadow = 0
 emitting = false
 amount = 12
 sub_emitter = NodePath("../DropletSplash_SubEmitter")
+lifetime = 2.0
 one_shot = true
 explosiveness = 1.0
 fixed_fps = 60
 collision_base_size = 0.1
+visibility_aabb = AABB(-25, -30, -25, 50, 40, 50)
 draw_order = 3
 transform_align = 2
 process_material = SubResource("ParticleProcessMaterial_nhks5")
@@ -901,11 +969,27 @@ transform_align = 3
 process_material = SubResource("ParticleProcessMaterial_o6r15")
 draw_pass_1 = SubResource("QuadMesh_am3wy")
 
+[node name="MetaballicSplash" type="GPUParticles3D" parent="." unique_id=128933124]
+material_override = ExtResource("4_b4c6n")
+cast_shadow = 0
+emitting = false
+amount = 3
+lifetime = 2.0
+one_shot = true
+speed_scale = 2.5
+explosiveness = 0.95
+randomness = 0.25
+fixed_fps = 60
+draw_order = 3
+process_material = SubResource("ParticleProcessMaterial_up7bl")
+draw_pass_1 = SubResource("QuadMesh_hwb4w")
+
 [node name="Bubble_Small" type="GPUParticles3D" parent="." unique_id=897690085]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.4, 8.589464e-16, 3.6648385e-14, -0.08377433)
-material_override = ExtResource("2_yg2ox")
+material_override = SubResource("StandardMaterial3D_r7hsr")
 cast_shadow = 0
-amount = 80
+emitting = false
+amount = 60
 lifetime = 1.5
 one_shot = true
 speed_scale = 2.0
@@ -921,7 +1005,7 @@ draw_pass_1 = SubResource("SphereMesh_4n8j2")
 transform = Transform3D(0.67, 0, 0, 0, 0.67, 0, 0, 0, 0.67, 0, 0, 0)
 cast_shadow = 0
 emitting = false
-amount = 32
+amount = 100
 sub_emitter = NodePath("SmallSparks_SubEmitter")
 lifetime = 0.3
 one_shot = true
@@ -957,7 +1041,7 @@ draw_pass_1 = SubResource("SphereMesh_w5n0h")
 transform = Transform3D(0.66999996, 0, 0, 0, 0.66999996, 0, 0, 0, 0.66999996, 0, 0, 0)
 cast_shadow = 0
 emitting = false
-amount = 32
+amount = 1
 lifetime = 0.3
 one_shot = true
 explosiveness = 1.0

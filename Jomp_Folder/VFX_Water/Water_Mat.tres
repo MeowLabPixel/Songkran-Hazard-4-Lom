@@ -2,7 +2,7 @@
 
 [sub_resource type="Gradient" id="Gradient_w71do"]
 offsets = PackedFloat32Array(0, 0.32843137, 0.7970588, 1)
-colors = PackedColorArray(0.951725, 0.9798837, 0.97855854, 0.032571167, 0.41876912, 0.7577994, 0.74184495, 0.39215687, 1, 1, 1, 0, 0.76832175, 0.25884947, 0.5845123, 0.58431375)
+colors = PackedColorArray(0.951725, 0.9798837, 0.97855854, 0.032571167, 0.41960785, 0.75686276, 0.7411765, 0.5882353, 1, 1, 1, 0, 0.76832175, 0.25884947, 0.5845123, 0.58431375)
 
 [sub_resource type="GradientTexture2D" id="GradientTexture2D_eaj2a"]
 gradient = SubResource("Gradient_w71do")
@@ -26,7 +26,6 @@ metadata/_stencil_owned = true
 [resource]
 next_pass = SubResource("StandardMaterial3D_syrjo")
 transparency = 1
-blend_mode = 1
 diffuse_mode = 3
 specular_mode = 1
 albedo_color = Color(2.1168277, 2.1168277, 2.1168277, 1)
