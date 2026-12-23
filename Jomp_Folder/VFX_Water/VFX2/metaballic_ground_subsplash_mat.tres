@@ -1,0 +1,164 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://cbamwlni1l387"]
+
+[ext_resource type="Shader" uid="uid://d6asa2jgo1fs" path="res://shaders/procedural_metaballic_splash.gdshader" id="1_splash"]
+
+[sub_resource type="Curve" id="Curve_accel"]
+_data = [Vector2(0.35, 0), 0.0, 4.0, 0, 0, Vector2(1, 0.5), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_accel"]
+width = 128
+curve = SubResource("Curve_accel")
+
+[sub_resource type="Gradient" id="Gradient_glass_water"]
+offsets = PackedFloat32Array(0.7983425, 1)
+colors = PackedColorArray(1, 1, 1, 0.5019608, 0.8885831, 1.0141493, 1.0419464, 0.05882353)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_glass_water"]
+gradient = SubResource("Gradient_glass_water")
+width = 128
+
+[sub_resource type="Curve" id="Curve_custom_feather"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.125, 0.875), 0.0, 0.0, 0, 0, Vector2(0.25, 0.8), 0.0, 0.0, 0, 0, Vector2(0.75, 0.875), 0.0, 0.0, 0, 0, Vector2(0.875, 0.625), 0.0, 0.0, 0, 0, Vector2(1, 1), 3.0, 0.0, 0, 0]
+point_count = 6
+
+[sub_resource type="CurveTexture" id="CurveTexture_custom_feather"]
+width = 128
+curve = SubResource("Curve_custom_feather")
+
+[sub_resource type="Curve" id="Curve_feather"]
+_data = [Vector2(0, 0), 0.0, 1.1111112, 0, 1, Vector2(0.9, 1), 1.1111112, 0.0, 1, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_feather"]
+width = 128
+curve = SubResource("Curve_feather")
+
+[sub_resource type="Curve" id="Curve_generic_a"]
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.95, 1), 0.0, -20.0, 0, 0, Vector2(1, 0.20343131), -20.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_generic_a"]
+width = 128
+curve = SubResource("Curve_generic_a")
+
+[sub_resource type="Curve" id="Curve_size"]
+_data = [Vector2(0, 0), 0.0, 10.0, 0, 0, Vector2(0.1, 1), 0.0, -1.1111112, 0, 0, Vector2(1, 0), -1.1111112, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_size"]
+width = 128
+curve = SubResource("Curve_size")
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_distort"]
+noise_type = 2
+frequency = 0.015
+fractal_type = 0
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_distort"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_distort")
+seamless = true
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_splash")
+shader_parameter/front_cull = false
+shader_parameter/back_cull = false
+shader_parameter/progress = 0.0
+shader_parameter/derive_progress = 2
+shader_parameter/ease_progress = 3
+shader_parameter/time_scale = 1.0
+shader_parameter/shading = 3
+shader_parameter/color_gradient = SubResource("GradientTexture1D_glass_water")
+shader_parameter/shift_gradient = 0.0
+shader_parameter/final_shift_gradient = 0.0
+shader_parameter/ease_shift_gradient = 1
+shader_parameter/emission_intensity = 2.0
+shader_parameter/chunky_color = 0
+shader_parameter/apply_iridescence = 0
+shader_parameter/iridescence = Vector4(0, 0, 0, 0)
+shader_parameter/iridescence_size = 0.2
+shader_parameter/iridescence_time_scale = 1.0
+shader_parameter/apply_chroma = 0
+shader_parameter/chroma_samples = 0
+shader_parameter/chroma_offset = Vector2(0.01, 0.01)
+shader_parameter/particles = 12
+shader_parameter/particle_size = 0.032
+shader_parameter/size_curve = SubResource("CurveTexture_size")
+shader_parameter/randomize_size = Vector2(1, 5)
+shader_parameter/particle_feather = 0.5
+shader_parameter/feather_curve = SubResource("CurveTexture_feather")
+shader_parameter/randomize_feather = Vector2(0.6, 1)
+shader_parameter/factor_distance = 0.0
+shader_parameter/distance_edges = Vector2(0, 0.5)
+shader_parameter/use_trail = 0
+shader_parameter/trail_length = Vector2(1, 0)
+shader_parameter/ease_trail_length = 0
+shader_parameter/trail_width = Vector2(0.1, 0)
+shader_parameter/ease_trail_width = 0
+shader_parameter/trail_factor_distance = false
+shader_parameter/initial_particle_position = 0.02
+shader_parameter/maintain_ip_domain = false
+shader_parameter/initial_particle_velocity = -0.3
+shader_parameter/ease_ipv = 1
+shader_parameter/randomness = 0
+shader_parameter/randomness_seed = 0
+shader_parameter/index_shift_randomness = 1
+shader_parameter/emission_dir = Vector2(1, 1)
+shader_parameter/emission_spread = 180.0
+shader_parameter/particle_origin = Vector2(0, 0)
+shader_parameter/acceleration = Vector4(0.5, 0.5, 0.1, 0.1)
+shader_parameter/acceleration_curve = SubResource("CurveTexture_accel")
+shader_parameter/blob_step = 0.01
+shader_parameter/feather_interpolation = 4
+shader_parameter/feather_cubic_handles = Vector2(0, 1)
+shader_parameter/custom_feather_interp = SubResource("CurveTexture_custom_feather")
+shader_parameter/enable_overlay = 0
+shader_parameter/overlay_str = 1.0
+shader_parameter/polarize_overlay_a = Vector4(0.5, 0.5, 0.6, 0)
+shader_parameter/animate_overlay_a = Vector4(0, 0, 0, 0)
+shader_parameter/polarize_overlay_b = Vector4(0.5, 0.5, 0.6, 0)
+shader_parameter/animate_overlay_b = Vector4(0, 0, 0, 0)
+shader_parameter/polarize_overlay_mask = Vector4(0.5, 0.5, 0.6, 0)
+shader_parameter/sharpen_oabm = Vector3(1, 1, 1)
+shader_parameter/mix_oabm = Vector4(1, 1, 1, 0.5)
+shader_parameter/index_shift_overlay_texture = 0
+shader_parameter/fisheye = Vector2(1, 0)
+shader_parameter/ease_fisheye = 0
+shader_parameter/fisheye_origin = Vector2(0.5, 0.5)
+shader_parameter/uv_scale = Vector2(1.3, 1.3)
+shader_parameter/uv_rot = 0.0
+shader_parameter/enable_texture_distortion = 5
+shader_parameter/distortion_fix = 2.0
+shader_parameter/txdistort_str = 0.1
+shader_parameter/txdistort_a = SubResource("NoiseTexture2D_distort")
+shader_parameter/polarize_txdist_a = Vector4(0.5, 0.5, 0.6, 0)
+shader_parameter/animate_txdist_a = Vector4(0, 0, 0, 0)
+shader_parameter/polarize_txdist_b = Vector4(0.5, 0.5, 0.6, 0)
+shader_parameter/animate_txdist_b = Vector4(0, 0, 0, 0)
+shader_parameter/polarize_txdist_mask = Vector4(0.5, 0.5, 0.6, 0)
+shader_parameter/sharpen_dabm = Vector3(1, 1, 1)
+shader_parameter/mix_dabm = Vector4(1, 1, 1, 0.5)
+shader_parameter/index_shift_distort_texture = 1
+shader_parameter/alpha_dissolve = 1
+shader_parameter/ease_alpha_dissolve = 1
+shader_parameter/alpha_edge = Vector2(0.99, 1)
+shader_parameter/proximity_fade_distance = 0.04
+shader_parameter/proximity_fade_offset = 0.03
+shader_parameter/pf_offset_calculation = 3
+shader_parameter/billboard = 1
+shader_parameter/camera_offset = 0.35
+shader_parameter/mesh_offset = Vector3(0, 0, 0)
+shader_parameter/final_mesh_offset = Vector3(0, 0, 0)
+shader_parameter/ease_mesh_offset = 0
+shader_parameter/index_rand_mesh_rot = Vector3(0, 0, 180)
+shader_parameter/maintain_irm_domain = false
+shader_parameter/mesh_rotation = Vector3(0, 0, 0)
+shader_parameter/animate_mesh_rot_with = 0
+shader_parameter/animate_mesh_rotation = Vector3(0, 0, 0)
+shader_parameter/vertex_displacement_str = Vector3(0, 0, 0)
+shader_parameter/final_vertex_displacement_str = Vector3(1, 1, 1)
+shader_parameter/ease_vert_disp_str_with = 0
+shader_parameter/generic_curve_A = SubResource("CurveTexture_generic_a")

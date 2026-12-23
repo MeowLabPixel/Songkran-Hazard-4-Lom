@@ -27,6 +27,14 @@ var _owns_sparks2_mat: bool = false
 var _owns_metaballic_mat: bool = false
 var _sparks2_base: Dictionary = {}
 var _metaballic_base: Dictionary = {}
+var _owned_subsplash_mats: Dictionary = {}
+var _subsplash_bases: Dictionary = {}
+
+const GROUND_SUBSPLASH_NAMES: Array[String] = [
+	"DropletSplash_SubEmitter",
+	"DropletSplash_SubEmitter2",
+	"MetaballicGroundSplash_SubEmitter",
+]
 
 const SPLATTER_SCENE_PATH = "res://Jomp_Folder/VFX_Water/VFX2/vfx_water_splatter.tscn"
 static var _cached_scene: PackedScene = null
@@ -68,6 +76,7 @@ func adjust_for_surface(custom_normal: Vector3 = Vector3.ZERO, shot_dir: Vector3
 	_adjust_bubble_small(is_ground, is_ceiling)
 	_adjust_sparks2(is_ceiling)
 	_adjust_metaballic_splash(normal, is_ground, is_ceiling, shot_dir)
+	_adjust_ground_subsplashes()
 
 func _adjust_bubble_small(is_ground: bool, is_ceiling: bool) -> void:
 	if not bubble_small or not is_instance_valid(bubble_small):
@@ -275,6 +284,51 @@ func _adjust_metaballic_splash(normal: Vector3, is_ground: bool, is_ceiling: boo
 
 	metaballic_splash.process_material = mat
 
+func _adjust_ground_subsplashes() -> void:
+	for node_name in GROUND_SUBSPLASH_NAMES:
+		var emitter := find_child(node_name, true, false) as GPUParticles3D
+		if not emitter or not (emitter.process_material is ParticleProcessMaterial):
+			continue
+
+		var mat: ParticleProcessMaterial
+		if _owned_subsplash_mats.get(node_name, false):
+			mat = emitter.process_material as ParticleProcessMaterial
+		else:
+			mat = emitter.process_material.duplicate() as ParticleProcessMaterial
+			if mat:
+				_owned_subsplash_mats[node_name] = true
+				emitter.process_material = mat
+		if not mat:
+			continue
+
+		if not _subsplash_bases.has(node_name):
+			_subsplash_bases[node_name] = {
+				"initial_velocity_min": mat.initial_velocity_min,
+				"initial_velocity_max": mat.initial_velocity_max,
+				"emission_shape_offset": mat.emission_shape_offset,
+			}
+
+		var base: Dictionary = _subsplash_bases[node_name]
+		var emitter_basis: Basis = emitter.global_transform.basis
+		if is_zero_approx(emitter_basis.determinant()):
+			continue
+		var inv_basis: Basis = emitter_basis.inverse()
+
+		# Keep ground collision splash launch direction & vertical offset aligned to world UP
+		var local_up_raw: Vector3 = inv_basis * Vector3.UP
+		var local_up: Vector3 = local_up_raw.normalized() if local_up_raw.length_squared() > 0.00001 else Vector3.UP
+		var axis_scale: float = maxf((emitter_basis * local_up).length(), 0.001)
+
+		mat.direction = local_up
+		mat.initial_velocity_min = base["initial_velocity_min"] / axis_scale
+		mat.initial_velocity_max = base["initial_velocity_max"] / axis_scale
+
+		var base_offset: Vector3 = base["emission_shape_offset"]
+		if base_offset.length_squared() > 0.000001:
+			mat.emission_shape_offset = inv_basis * (Vector3.UP * base_offset.y)
+
+		emitter.process_material = mat
+
 func play(is_player: bool = false, is_crit: bool = false, is_weakpoint: bool = false, shot_dir: Vector3 = Vector3.ZERO) -> void:
 	if not is_inside_tree():
 		return
@@ -299,6 +353,13 @@ func play(is_player: bool = false, is_crit: bool = false, is_weakpoint: bool = f
 			var target = p.get_node_or_null(p.sub_emitter)
 			if target:
 				sub_emitters.append(target)
+
+	# Randomize per-shot GPU seed on sub-emitters using the metaballic splash shader
+	for sub in sub_emitters:
+		if sub is GPUParticles3D:
+			var sm := sub.material_override as ShaderMaterial
+			if sm and sm.shader and sm.shader.resource_path.ends_with("procedural_metaballic_splash.gdshader"):
+				sub.set_instance_shader_parameter("instance_seed", randf_range(0.0, 1000.0))
 
 	# Trigger all appropriate particles
 	for child in find_children("*", "GPUParticles3D", true, false):
